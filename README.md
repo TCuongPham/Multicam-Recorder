@@ -285,6 +285,15 @@ npm run typecheck
 | Xóa một clip → `delete_video`, từ hai clip → `delete_videos_bulk` | `LibraryPage.tsx` → `removeSelected` |
 | Xác nhận hai lớp khi xóa tài khoản, ẩn với Controller | `apps/web/src/pages/SettingsPage.tsx` |
 | Socket đẩy lệnh | `apps/server/src/services/realtime.ts`, `packages/shared/src/realtime.ts` |
+| Hồ sơ, ảnh đại diện, đổi tên camera, đăng ký thông báo | `apps/server/src/routes/users.ts` |
+| Gửi thông báo đẩy (Web Push + Expo) | `apps/server/src/services/push.ts`, `apps/web/public/sw.js`, `apps/web/src/lib/push.ts` |
+| Đăng xuất khi mất mạng, bộ nhớ đệm offline | `packages/shared/src/offline.ts` |
+
+## Thông báo đẩy (push notification)
+
+- **Web:** bật ở Cài đặt → Thông báo. Cần mở trang qua `https://` (cổng 3443) hoặc `localhost`. Khóa VAPID tự sinh lần đầu và lưu ở `apps/server/storage/vapid.json` (hoặc đặt `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` trong `.env`). Trình duyệt nhận thông báo qua dịch vụ push của hãng (Google/Mozilla/Apple), nên máy chủ cần có Internet.
+- **App di động:** dùng Expo Push. Cần một project EAS (`eas init` để ghi `extra.eas.projectId` vào `app.json`), file `google-services.json` (FCM) cho Android và chứng chỉ APNs cho iOS, sau đó build lại app. Thiếu cấu hình thì công tắc Thông báo báo "Chưa cấu hình EAS".
+- Thông báo gửi khi: máy vào phòng, có clip mới tải lên (gửi Controller); bắt đầu quay, bị loại, phòng đóng (gửi máy Remote).
 
 ## Ghi chú về đặc tả
 

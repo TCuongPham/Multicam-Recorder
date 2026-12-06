@@ -63,6 +63,29 @@ export function clearTabCache(prefix: string) {
 
 export const tabStore = { get: ssGet, set: ssSet };
 
+/**
+ * Bộ nhớ đệm riêng của từng tài khoản trong localStorage (còn sau khi đóng tab):
+ * thư viện, hồ sơ… để vẫn xem được khi không có mạng. Xóa khi tài khoản đó đăng xuất.
+ */
+export function userKv(userId: string): KeyValueStore {
+  const p = `mc.u.${userId}.`;
+  return {
+    get: async (k) => lsGet(p + k),
+    set: async (k, v) => lsSet(p + k, v),
+    remove: async (k) => lsSet(p + k, null),
+  };
+}
+
+export function clearUserCache(userId: string) {
+  try {
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith(`mc.u.${userId}.`))
+      .forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // bỏ qua
+  }
+}
+
 export interface Session {
   user: LoginResult['user'];
   role: LoginResult['account_role'];

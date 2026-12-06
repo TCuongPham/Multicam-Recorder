@@ -19,3 +19,6 @@ export type RecordingState = 'idle' | 'recording' | 'saved' | 'failed';
 export type UploadState = 'none' | 'uploading' | 'uploaded' | 'failed';
 export type CommandType = 'start_record' | 'stop_record' | 'leave_room' | 'switch_camera' | 'set_config';
 export type CameraFacing = 'front' | 'back';
+
+/** Giới hạn thời gian quay tối đa Controller được đặt (giây). 0 = không giới hạn. */
+export const MAX_RECORDING_SECONDS = 4 * 3600;

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, RefreshControl, ScrollView, SectionList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, RefreshControl, ScrollView, SectionList, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
@@ -17,9 +17,9 @@ import { api, errorMessage, isApiError } from '../../services/api';
 import { listDownloadedIds } from '../../services/clips';
 import { downloadVideo } from '../../services/downloads';
 import { kv } from '../../services/storage';
-import { Badge, Banner, Button, Empty, IconButton, Loading, Muted, ProgressBar, Row, SpinningIcon } from '../../ui/components';
+import { Text, Badge, Banner, Button, Empty, IconButton, Loading, Muted, ProgressBar, Row, SpinningIcon } from '../../ui/components';
 import { VideoRow } from '../../ui/VideoRow';
-import { colors, font, radius, spacing } from '../../ui/theme';
+import { colors, elevation, font, radius, spacing, type } from '../../ui/theme';
 import type { AppStackParams } from '../../navigation/types';
 
 const REASONS: Record<string, string> = {
@@ -189,7 +189,7 @@ export function ControllerLibraryScreen() {
         <View style={[styles.queue, styles.topBanner]}>
           <Row>
             <ActivityIndicator color={colors.accent} size="small" />
-            <Text style={{ fontWeight: font.heading, color: colors.text, fontVariant: font.tabular }}>{queue.label}</Text>
+            <Text style={{ ...type(600), color: colors.text, fontVariant: font.tabular }}>{queue.label}</Text>
           </Row>
           <Muted numberOfLines={1}>{queue.current?.camera_name}</Muted>
           <ProgressBar percent={((queue.position - 1) / Math.max(1, queue.total)) * 100} />
@@ -198,7 +198,7 @@ export function ControllerLibraryScreen() {
       ) : null}
       {!queue.active && queue.errors.length ? (
         <Banner kind="danger" style={styles.topBanner}>
-          <Text style={{ color: colors.danger, fontWeight: font.heading }}>Không tải được {queue.errors.length} clip</Text>
+          <Text style={{ color: colors.danger, ...type(600) }}>Không tải được {queue.errors.length} clip</Text>
           {queue.errors.slice(0, 20).map((e) => (
             <Text key={e.video.id} style={{ color: colors.danger, fontSize: 12 }}>
               {e.video.camera_name} · {e.message}
@@ -306,7 +306,7 @@ export function ControllerLibraryScreen() {
       {selecting ? (
         <View style={styles.toolbar}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: colors.text, fontWeight: font.heading, fontVariant: font.tabular }}>{selected.size} đã chọn</Text>
+            <Text style={{ color: colors.text, ...type(600), fontVariant: font.tabular }}>{selected.size} đã chọn</Text>
             {deleteProgress ? <Muted>{deleteProgress}</Muted> : null}
           </View>
           <Row>
@@ -319,7 +319,7 @@ export function ControllerLibraryScreen() {
       <Modal visible={!!failures} transparent animationType="fade" onRequestClose={() => setFailures(null)}>
         <View style={styles.backdrop}>
           <View style={styles.modal}>
-            <Text style={{ fontSize: 16, fontWeight: font.heading, color: colors.text }}>
+            <Text style={{ fontSize: 17, ...type(600), color: colors.text }}>
               Không xóa được {failures?.length ?? 0} clip
             </Text>
             <ScrollView style={{ maxHeight: 320 }}>
@@ -344,12 +344,15 @@ const styles = StyleSheet.create({
   topBanner: { marginHorizontal: spacing.lg, marginTop: spacing.sm },
   queue: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...elevation(1),
     padding: spacing.md,
     gap: spacing.sm,
   },
   sectionHeader: { marginTop: spacing.lg, marginBottom: spacing.sm },
-  sectionTitle: { fontSize: 15, fontWeight: font.heading, color: colors.text },
+  sectionTitle: { fontSize: 15, ...type(600), color: colors.text },
   toolbar: {
     position: 'absolute',
     left: spacing.lg,
@@ -363,6 +366,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
+    ...elevation(3),
   },
   backdrop: { flex: 1, backgroundColor: colors.backdrop, justifyContent: 'center', padding: spacing.lg },
   modal: {

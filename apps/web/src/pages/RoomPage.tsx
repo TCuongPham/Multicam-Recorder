@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
-import { ApiError, Codes, connectRealtime, formatBytes, formatDuration, uuid, type PreviewFrame, type StopRecordingResult } from '@multicam/shared';
+import { ApiError, Codes, MAX_RECORDING_SECONDS, connectRealtime, formatBytes, formatDuration, uuid, type PreviewFrame, type StopRecordingResult } from '@multicam/shared';
 import { useNow, useRoomConfig, useRoomController, useSessionClock, useSessionSummary, type MemberView, type SummaryRow } from '@multicam/shared/react';
 import { IconBattery, IconCamera, IconCameraOff, IconChevronLeft, IconChevronRight, IconExpand, IconFlip, IconStop, IconStorage, IconUserMinus } from '../components/icons';
 import { Banner, EmptyState, Modal, ProgressBar, errorText, useConfirm, useOneShot } from '../components/ui';
@@ -34,6 +34,9 @@ export function RoomPage() {
   const room = roomQuery.data;
   const view = useRoomController(api, room?.room_id ?? null);
   const { config, setConfig } = useRoomConfig(api, room?.room_id ?? null, view.room);
+  /** Nội dung ô "Giới hạn" khi đang gõ (null = hiện theo cấu hình). */
+  const [limitText, setLimitText] = useState<string | null>(null);
+  const limitTooBig = Number(limitText ?? 0) > MAX_RECORDING_SECONDS;
 
   // Mã mời hết hạn → gọi lại create_room để lấy mã mới cho chính phòng này.
   useEffect(() => {
@@ -201,9 +204,24 @@ export function RoomPage() {
                 ))}
               </select>
             </label>
-            <label className="field compact">
+            <label className={`field compact ${limitTooBig ? 'has-error' : ''}`}>
               <span>Giới hạn (giây)</span>
-              <input type="number" min={0} value={config.max_duration} disabled={recording} onChange={(e) => setConfig({ max_duration: Math.max(0, Math.floor(Number(e.target.value)) || 0) })} />
+              {/* Để trống = không giới hạn. Chỉ nhận chữ số; quá 4 giờ thì báo và gửi đúng mức tối đa. */}
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="Không giới hạn"
+                value={limitText ?? (config.max_duration ? String(config.max_duration) : '')}
+                disabled={recording}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, '');
+                  setLimitText(digits);
+                  setConfig({ max_duration: Math.min(MAX_RECORDING_SECONDS, Number(digits) || 0) });
+                }}
+                onBlur={() => setLimitText(null)}
+              />
+              {limitTooBig ? <small className="error-text">Tối đa {MAX_RECORDING_SECONDS} giây (4 giờ)</small> : null}
             </label>
           </div>
           <div className="controls-row">

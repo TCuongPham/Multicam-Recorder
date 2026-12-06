@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Linking, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -10,7 +10,7 @@ import {
   useCodeScanner,
   useMicrophonePermission,
 } from 'react-native-vision-camera';
-import { Codes, MIN_FREE_STORAGE, formatBytes, formatDuration, inviteCodeSchema } from '@multicam/shared';
+import { Codes, MIN_FREE_STORAGE, cameraNameSchema, formatBytes, formatDuration, inviteCodeSchema } from '@multicam/shared';
 import { useNow, useStore } from '@multicam/shared/react';
 import { api, errorMessage, isApiError } from '../../services/api';
 import { getFreeStorage } from '../../services/clips';
@@ -19,10 +19,24 @@ import { remoteAgent } from '../../services/remote';
 import { leaveCurrentRoom, leftByUserRecently } from '../../services/runtime';
 import { usePreviewSender } from '../../services/previewSender';
 import { session } from '../../services/session';
-import { setCameraName } from '../../services/storage';
+import { storeCameraName } from '../../services/device';
 import { useAppState } from '../../hooks';
-import { Banner, Button, Checkbox, Field, Icon, PressableScale, RecDot, RotatingIcon } from '../../ui/components';
-import { colors, font, radius, spacing } from '../../ui/theme';
+import { firstIssue } from '../../validation';
+import {
+  Text,
+  Banner,
+  Button,
+  Checkbox,
+  Field,
+  Icon,
+  PressableScale,
+  RecDot,
+  RevealInputProvider,
+  RotatingIcon,
+  revealFocusedInput,
+  useKeyboardOverlap,
+} from '../../ui/components';
+import { colors, font, radius, spacing, type, typo } from '../../ui/theme';
 
 function parseResolution(res: string): { width: number; height: number } {
   const [w, h] = res.split('x').map(Number);
@@ -43,7 +57,7 @@ function PermissionGate({ cam, mic }: { cam: PermissionState; mic: PermissionSta
   return (
     <View style={styles.center}>
       <Icon name="camera" size={32} color={colors.onMediaMuted} />
-      <Text style={{ color: colors.onMedia, fontSize: 16, fontWeight: font.heading, textAlign: 'center' }}>Cần quyền camera và micro</Text>
+      <Text style={{ color: colors.onMedia, fontSize: 17, ...type(600), textAlign: 'center' }}>Cần quyền camera và micro</Text>
       <Button
         title="Cấp quyền"
         onPress={async () => {
@@ -93,7 +107,24 @@ export function CameraScreen() {
   const [cameraName, setName] = useState('');
   const [consent, setConsent] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [joinFieldErrors, setJoinFieldErrors] = useState<{ invite?: string; name?: string }>({});
   const [joining, setJoining] = useState(false);
+  const joinReady = inviteCode.length === 6 && !!cameraName.trim() && consent;
+
+  // Bàn phím trong tấm Tham gia phòng (Modal): đo phần bàn phím che + cuộn ô đang nhập lên trên.
+  const sheetKb = useKeyboardOverlap();
+  const sheetScrollRef = useRef<ScrollView>(null);
+  const sheetOffset = useRef(0);
+  const sheetFrameRef = useRef<View>(null);
+  const { kbRef: sheetKbRef } = sheetKb;
+  const revealInSheet = useCallback(() => {
+    revealFocusedInput(sheetScrollRef.current, sheetFrameRef.current, sheetKbRef.current, sheetOffset.current);
+  }, [sheetKbRef]);
+  useEffect(() => {
+    if (!joinOpen || !sheetKb.kb) return;
+    const t = setTimeout(revealInSheet, 80);
+    return () => clearTimeout(t);
+  }, [joinOpen, sheetKb.kb, sheetKb.overlap, revealInSheet]);
   const [leaving, setLeaving] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [flipTurns, setFlipTurns] = useState(0);
@@ -149,24 +180,26 @@ export function CameraScreen() {
       if (!code) return;
       setScanning(false);
       setInviteCode(code);
+      setJoinFieldErrors((e) => ({ ...e, invite: undefined }));
       setJoinOpen(true);
     },
   });
 
   async function openJoin() {
     setJoinError(null);
+    setJoinFieldErrors({});
     setName(await resolveCameraName());
     setJoinOpen(true);
   }
 
   async function doJoin(retried = false): Promise<void> {
+    if (joining && !retried) return;
     const parsed = inviteCodeSchema.safeParse(inviteCode);
-    if (!parsed.success) {
-      setJoinError(parsed.error.issues[0]?.message ?? 'Mã mời gồm 6 ký tự');
-      return;
-    }
-    if (!cameraName.trim()) {
-      setJoinError('Nhập tên camera');
+    const nameError = firstIssue(cameraNameSchema.safeParse(cameraName), 'Nhập tên camera');
+    const fieldErrs = { invite: parsed.success ? undefined : (firstIssue(parsed, 'Mã mời gồm 6 ký tự') ?? undefined), name: nameError ?? undefined };
+    setJoinFieldErrors(fieldErrs);
+    if (!parsed.success || nameError) {
+      setJoinError(null);
       return;
     }
     if (!consent) {
@@ -187,15 +220,15 @@ export function CameraScreen() {
         camera_name: cameraName.trim(),
         grant_control: true,
       });
-      await setCameraName(cameraName);
-      await session.updateInfo({ cameraName: cameraName.trim() });
+      // Server đã đổi tên thiết bị theo tên vừa vào phòng → lưu cùng một chỗ với Cài đặt.
+      await storeCameraName(cameraName);
       remoteAgent.markJoinedRoom(res.room_id, res.room_name, res.member_id);
       setJoinOpen(false);
       setInviteCode('');
       setConsent(false);
     } catch (e) {
       if (isApiError(e, Codes.INVITE_NOT_FOUND)) {
-        setJoinError('Mã mời không hợp lệ');
+        setJoinFieldErrors({ invite: 'Mã mời không hợp lệ' });
         setInviteCode('');
       } else if (isApiError(e, Codes.ROOM_FULL)) {
         setJoinError('Phòng đã đầy');
@@ -390,43 +423,78 @@ export function CameraScreen() {
 
       {/* ----- Vào phòng ----- */}
       <Modal visible={joinOpen} transparent animationType="slide" onRequestClose={() => setJoinOpen(false)} statusBarTranslucent navigationBarTranslucent>
-        {/* Bàn phím mở: tấm nhập liệu được đẩy lên trên bàn phím, nội dung dài thì cuộn được. */}
-        <KeyboardAvoidingView style={styles.sheetBackdrop} behavior="padding">
-          <ScrollView
-            style={styles.sheetScroll}
-            contentContainerStyle={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]}
-            keyboardShouldPersistTaps="handled"
-            bounces={false}
-          >
-            <Text style={{ fontSize: 17, fontWeight: font.heading, color: colors.text }}>Tham gia phòng</Text>
-            <Field
-              label="Mã mời"
-              value={inviteCode}
-              onChangeText={(v) => setInviteCode(v.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-              autoCapitalize="characters"
-              maxLength={6}
-              placeholder="8F2A1C"
-            />
-            <Button
-              title="Quét QR"
-              variant="tonal"
-              icon="qr"
-              onPress={() => {
-                setJoinOpen(false);
-                setScanning(true);
+        {/* Bàn phím mở: chừa đúng phần bàn phím che (đo thực tế) để tấm nhập liệu nằm trên bàn phím; nội dung dài thì cuộn. */}
+        <View
+          ref={sheetKb.containerRef}
+          onLayout={sheetKb.onLayout}
+          collapsable={false}
+          style={[styles.sheetBackdrop, { paddingTop: insets.top + spacing.lg, paddingBottom: sheetKb.overlap }]}
+        >
+          <Pressable style={{ flex: 1 }} onPress={() => setJoinOpen(false)} accessibilityLabel="Đóng" />
+          <RevealInputProvider value={revealInSheet}>
+            <View ref={sheetFrameRef} collapsable={false} style={styles.sheetFrame}>
+            <ScrollView
+              ref={sheetScrollRef}
+              style={{ flexGrow: 0, flexShrink: 1 }}
+              contentContainerStyle={[styles.sheet, { paddingBottom: (sheetKb.overlap > 0 ? 0 : insets.bottom) + spacing.lg }]}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'none'}
+              bounces={false}
+              scrollEventThrottle={16}
+              onScroll={(e) => {
+                sheetOffset.current = e.nativeEvent.contentOffset.y;
               }}
-            />
-            <Field label="Tên camera" value={cameraName} onChangeText={setName} maxLength={40} placeholder="Cam trái" />
-            <Checkbox
-              checked={consent}
-              onChange={setConsent}
-              label="Cho phép điều khiển quay"
-            />
-            {joinError ? <Text style={{ color: colors.danger, fontSize: 13 }}>{joinError}</Text> : null}
-            <Button title="Tham gia" onPress={() => void doJoin()} loading={joining} disabled={!consent} />
-            <Button title="Hủy" variant="ghost" onPress={() => setJoinOpen(false)} />
-          </ScrollView>
-        </KeyboardAvoidingView>
+            >
+              <View style={styles.grabber} />
+              <Text style={typo.section}>Tham gia phòng</Text>
+              <Field
+                label="Mã mời"
+                value={inviteCode}
+                onChangeText={(v) => {
+                  setInviteCode(v.toUpperCase().replace(/[^A-Z0-9]/g, ''));
+                  setJoinFieldErrors((e) => (e.invite ? { ...e, invite: undefined } : e));
+                  setJoinError(null);
+                }}
+                autoCapitalize="characters"
+                maxLength={6}
+                placeholder="8F2A1C"
+                error={joinFieldErrors.invite}
+              />
+              <Button
+                title="Quét QR"
+                variant="tonal"
+                icon="qr"
+                onPress={() => {
+                  setJoinOpen(false);
+                  setScanning(true);
+                }}
+              />
+              <Field
+                label="Tên camera"
+                value={cameraName}
+                onChangeText={(v) => {
+                  setName(v);
+                  setJoinFieldErrors((e) => (e.name ? { ...e, name: undefined } : e));
+                }}
+                maxLength={40}
+                placeholder="Cam trái"
+                error={joinFieldErrors.name}
+              />
+              <Checkbox
+                checked={consent}
+                onChange={(v) => {
+                  setConsent(v);
+                  setJoinError(null);
+                }}
+                label="Cho phép điều khiển quay"
+              />
+              {joinError ? <Text style={[typo.small, { color: colors.danger }]}>{joinError}</Text> : null}
+              <Button title="Tham gia" onPress={() => void doJoin()} loading={joining} ready={joinReady} />
+              <Button title="Hủy" variant="ghost" onPress={() => setJoinOpen(false)} />
+            </ScrollView>
+            </View>
+          </RevealInputProvider>
+        </View>
       </Modal>
     </View>
   );
@@ -451,8 +519,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: 6,
   },
-  leaveText: { color: colors.onMedia, fontSize: 13, fontWeight: font.medium },
-  remoteBannerText: { color: colors.onMedia, fontWeight: font.heading, fontSize: 14 },
+  leaveText: { color: colors.onMedia, fontSize: 13, ...type(500) },
+  remoteBannerText: { color: colors.onMedia, ...type(600), fontSize: 15 },
   remoteBannerSub: { color: colors.onMediaMuted, fontSize: 12 },
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   pill: {
@@ -465,7 +533,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   connDot: { width: 6, height: 6, borderRadius: 3 },
-  pillText: { color: colors.onMedia, fontSize: 12, fontWeight: font.medium, fontVariant: font.tabular },
+  pillText: { color: colors.onMedia, fontSize: 12, ...type(500), fontVariant: font.tabular },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.lg, gap: spacing.sm },
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   roundBtn: {
@@ -478,7 +546,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   roundSpacer: { width: 64, height: 64 },
-  smallBtnText: { color: colors.onMedia, fontSize: 11, fontWeight: font.medium, textAlign: 'center' },
+  smallBtnText: { color: colors.onMedia, fontSize: 12, ...type(500), textAlign: 'center' },
   recordOuter: {
     width: 78,
     height: 78,
@@ -492,15 +560,18 @@ const styles = StyleSheet.create({
   recordInnerStop: { width: 30, height: 30, borderRadius: 6, backgroundColor: colors.rec },
   lock: { position: 'absolute' },
   sheetBackdrop: { flex: 1, backgroundColor: colors.backdrop, justifyContent: 'flex-end' },
-  sheetScroll: {
+  sheetFrame: {
     flexGrow: 0,
     flexShrink: 1,
+    overflow: 'hidden',
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.xxl,
     borderTopRightRadius: radius.xxl,
   },
   sheet: {
-    padding: spacing.xl,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.sm,
     gap: spacing.md,
   },
+  grabber: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.surface3, marginBottom: spacing.sm },
 });

@@ -24,6 +24,7 @@ export function DeleteAccountScreen() {
   const [loading, setLoading] = useState(false);
 
   async function onDelete() {
+    if (loading) return;
     if (!password) {
       setError('Nhập mật khẩu');
       return;
@@ -46,8 +47,19 @@ export function DeleteAccountScreen() {
       <Card>
         <SectionTitle>Nhập mật khẩu</SectionTitle>
         <Muted>Xóa vĩnh viễn tài khoản và video.</Muted>
-        <Field label="Mật khẩu" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" error={error} />
-        <Button title="Xóa" variant="danger" onPress={onDelete} loading={loading} style={{ marginTop: 4 }} />
+        <Field
+          label="Mật khẩu"
+          value={password}
+          onChangeText={(v) => {
+            setPassword(v);
+            setError(null);
+          }}
+          secureTextEntry
+          autoCapitalize="none"
+          maxLength={20}
+          error={error}
+        />
+        <Button title="Xóa tài khoản" variant="danger" onPress={() => void onDelete()} loading={loading} ready={!!password} style={{ marginTop: 4 }} />
       </Card>
     </Screen>
   );

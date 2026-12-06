@@ -29,6 +29,7 @@ async function cleanupExpiredUploads() {
 async function main() {
   await fs.mkdir(dirs.uploads, { recursive: true });
   await fs.mkdir(dirs.videos, { recursive: true });
+  await fs.mkdir(dirs.avatars, { recursive: true });
   await initDb();
 
   const app = createApp();
@@ -47,6 +48,20 @@ async function main() {
     servers.push(httpsServer);
     httpsServer.listen(env.httpsPort, '0.0.0.0');
     httpsOn = true;
+  }
+
+  // Cổng đã có tiến trình khác dùng (thường là một server chạy từ trước chưa tắt): báo rõ thay vì crash khó hiểu.
+  for (const s of servers) {
+    s.on('error', (err: NodeJS.ErrnoException) => {
+      if (err.code === 'EADDRINUSE') {
+        const port = s === httpServer ? env.port : env.httpsPort;
+        console.error(`\nCổng ${port} đang được dùng — có thể server đã chạy ở cửa sổ khác.`);
+        console.error(`Tắt tiến trình đó, hoặc đổi cổng bằng PORT / HTTPS_PORT trong apps/server/.env.`);
+        console.error(`Xem tiến trình đang giữ cổng (PowerShell): Get-NetTCPConnection -LocalPort ${port} -State Listen\n`);
+        process.exit(1);
+      }
+      throw err;
+    });
   }
 
   // Client giữ kết nối lâu giữa các nhịp sync/upload; tránh server đóng socket keep-alive giữa chừng.

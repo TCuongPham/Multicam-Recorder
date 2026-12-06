@@ -1,11 +1,11 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Codes, formatBytes, formatDateTime, formatDuration } from '@multicam/shared';
 import { api, errorMessage, isApiError } from '../../services/api';
-import { Banner, Loading, Muted } from '../../ui/components';
-import { colors, font } from '../../ui/theme';
+import { Text, Banner, Loading, Muted } from '../../ui/components';
+import { colors, font, type } from '../../ui/theme';
 import type { AppScreenProps } from '../../navigation/types';
 
 function Player({ uri }: { uri: string }) {
@@ -45,7 +45,7 @@ export function PlayerScreen({ route, navigation }: AppScreenProps<'Player'>) {
     return (
       <View style={{ padding: 16, gap: 12, flex: 1, backgroundColor: colors.bg }}>
         <Banner kind="danger">{errorMessage(detail.error)}</Banner>
-        <Text style={{ color: colors.primary }} onPress={() => navigation.goBack()}>
+        <Text style={{ color: colors.accent }} onPress={() => navigation.goBack()}>
           Quay lại
         </Text>
       </View>
@@ -56,7 +56,7 @@ export function PlayerScreen({ route, navigation }: AppScreenProps<'Player'>) {
     <View style={styles.container}>
       <Player uri={v.url} />
       <View style={{ padding: 16, gap: 4 }}>
-        <Text style={{ color: colors.onMedia, fontWeight: font.heading, fontSize: 16 }}>{v.camera_name}</Text>
+        <Text style={{ color: colors.onMedia, ...type(600), fontSize: 17 }}>{v.camera_name}</Text>
         <Muted style={styles.meta}>
           {formatDuration(v.duration_ms)} · {formatBytes(v.size)} · {v.resolution} · {v.fps} fps · {v.codec}
         </Muted>

@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Emitter, type AccountRole, type UserInfo } from '@multicam/shared';
 import { onSessionExpired } from './api';
-import { kv, loadSettings, tokenStore } from './storage';
+import { kv, loadSettings, setCameraName, tokenStore } from './storage';
 
 export interface SessionInfo {
   role: AccountRole;
@@ -20,10 +20,13 @@ export interface SessionState {
 
 const INFO_KEY = 'session.info';
 
-/** Cache thư viện (offline) thuộc về tài khoản cũ → xóa khi đăng xuất. */
-async function clearLibraryCache() {
+/** Tiền tố khóa cache theo tài khoản (thư viện, phòng...) — xóa khi đăng xuất. */
+export const USER_CACHE_PREFIXES = ['videos.cache.', 'room.cache.', 'user.cache.'];
+
+/** Cache (offline) thuộc về tài khoản cũ → xóa khi đăng xuất. */
+async function clearUserCaches() {
   try {
-    const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith('videos.cache.'));
+    const keys = (await AsyncStorage.getAllKeys()).filter((k) => USER_CACHE_PREFIXES.some((p) => k.startsWith(p)));
     if (keys.length) await AsyncStorage.multiRemove(keys);
   } catch {
     // bỏ qua
@@ -57,7 +60,14 @@ class SessionStore {
 
   async signIn(info: SessionInfo): Promise<void> {
     await kv.set(INFO_KEY, JSON.stringify(info));
+    // Tên camera do server giữ (theo thiết bị) là nguồn chính → ghi đè bản lưu trên máy.
+    if (info.cameraName) await setCameraName(info.cameraName);
     this.set({ status: 'signedIn', info, notice: null });
+  }
+
+  /** Cập nhật hồ sơ (họ tên, ảnh đại diện) → mọi nơi hiển thị tên/ảnh cập nhật theo. */
+  async updateUser(user: UserInfo): Promise<void> {
+    await this.updateInfo({ user });
   }
 
   async updateInfo(patch: Partial<SessionInfo>): Promise<void> {
@@ -71,7 +81,7 @@ class SessionStore {
   async clear(notice: string | null = null): Promise<void> {
     await tokenStore.set(null);
     await kv.remove(INFO_KEY);
-    await clearLibraryCache();
+    await clearUserCaches();
     this.set({ status: 'signedOut', info: null, notice });
   }
 

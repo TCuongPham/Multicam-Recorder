@@ -50,5 +50,12 @@ export async function issueTokens(user: Pick<User, 'id' | 'role'>, deviceId: str
 }
 
 export function userInfo(user: User) {
-  return { id: user.id, first_name: user.firstName, last_name: user.lastName, email: user.email, phone: user.phone };
+  return {
+    id: user.id,
+    first_name: user.firstName,
+    last_name: user.lastName,
+    email: user.email,
+    phone: user.phone,
+    avatar_url: user.avatarPath ? `/avatars/${user.avatarPath}` : null,
+  };
 }

@@ -21,6 +21,7 @@ model User {
   active       Boolean   @default(false)
   locked       Boolean   @default(false)
   storageQuota BigInt    @default(21474836480) // 20 GB
+  avatarPath   String? // tên file ảnh đại diện trong storage/avatars
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -30,6 +31,23 @@ model User {
   uploads        UploadSession[]
   ownedRooms     Room[]
   downloads      DownloadTicket[]
+  pushSubs       PushSubscription[]
+}
+
+/// Nơi nhận push notification: Web Push (trình duyệt) hoặc Expo push token (app di động).
+model PushSubscription {
+  id        String   @id
+  userId    String
+  deviceId  String?
+  kind      String // web | expo
+  endpoint  String   @unique // URL push của trình duyệt, hoặc ExponentPushToken[...]
+  p256dh    String?
+  auth      String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 /// Mã xác thực 6 số cho đăng ký / quên mật khẩu.

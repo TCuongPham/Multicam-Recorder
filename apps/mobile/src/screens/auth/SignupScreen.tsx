@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
-import { Text } from 'react-native';
 import { Codes, fieldErrors, signupSchema } from '@multicam/shared';
 import { api, errorMessage, isApiError } from '../../services/api';
-import { Button, Card, Field, Row, Screen } from '../../ui/components';
-import { colors } from '../../ui/theme';
+import { Button, Card, Field, Row, Screen, Text } from '../../ui/components';
+import { colors, typo } from '../../ui/theme';
 import type { AuthScreenProps } from '../../navigation/types';
 
 type Form = { last_name: string; first_name: string; email: string; phone: string; password: string };
@@ -14,12 +13,16 @@ export function SignupScreen({ navigation }: AuthScreenProps<'Signup'>) {
   const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const ready = Object.values(form).every((v) => v.trim().length > 0);
+
   const set = (k: keyof Form) => (v: string) => {
     setForm((f) => ({ ...f, [k]: v }));
-    setErrors((e) => ({ ...e, [k]: '' }));
+    setErrors((e) => (e[k] ? { ...e, [k]: '' } : e));
+    setFormError(null);
   };
 
   async function onSubmit() {
+    if (loading) return;
     setFormError(null);
     const parsed = signupSchema.safeParse(form);
     if (!parsed.success) {
@@ -44,11 +47,11 @@ export function SignupScreen({ navigation }: AuthScreenProps<'Signup'>) {
   }
 
   return (
-    <Screen>
-      <Card>
+    <Screen ambient="auth">
+      <Card style={{ gap: 12 }}>
         <Row style={{ alignItems: 'flex-start' }}>
-          <Field style={{ flex: 1 }} label="Họ" value={form.last_name} onChangeText={set('last_name')} error={errors.last_name} />
-          <Field style={{ flex: 1 }} label="Tên" value={form.first_name} onChangeText={set('first_name')} error={errors.first_name} />
+          <Field style={{ flex: 1 }} label="Họ" value={form.last_name} onChangeText={set('last_name')} maxLength={50} error={errors.last_name} />
+          <Field style={{ flex: 1 }} label="Tên" value={form.first_name} onChangeText={set('first_name')} maxLength={50} error={errors.first_name} />
         </Row>
         <Field
           label="Email"
@@ -61,7 +64,7 @@ export function SignupScreen({ navigation }: AuthScreenProps<'Signup'>) {
         <Field
           label="Số điện thoại"
           value={form.phone}
-          onChangeText={set('phone')}
+          onChangeText={(v) => set('phone')(v.replace(/\D/g, ''))}
           keyboardType="phone-pad"
           placeholder="0912345678"
           maxLength={10}
@@ -73,11 +76,12 @@ export function SignupScreen({ navigation }: AuthScreenProps<'Signup'>) {
           onChangeText={set('password')}
           secureTextEntry
           autoCapitalize="none"
+          maxLength={20}
           error={errors.password}
           placeholder="6–20 ký tự"
         />
-        {formError ? <Text style={{ color: colors.danger }}>{formError}</Text> : null}
-        <Button title="Tạo tài khoản" onPress={onSubmit} loading={loading} style={{ marginTop: 4 }} />
+        {formError ? <Text style={[typo.small, { color: colors.danger }]}>{formError}</Text> : null}
+        <Button title="Tạo tài khoản" onPress={() => void onSubmit()} loading={loading} ready={ready} style={{ marginTop: 4 }} />
       </Card>
       <Button title="Đã có tài khoản? Đăng nhập" variant="ghost" small onPress={() => navigation.popTo('Login')} style={{ alignSelf: 'center' }} />
     </Screen>

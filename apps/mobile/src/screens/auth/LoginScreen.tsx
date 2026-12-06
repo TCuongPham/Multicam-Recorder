@@ -1,14 +1,17 @@
-import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { View, type TextInput } from 'react-native';
 import { Codes, splitAccount } from '@multicam/shared';
 import { useStore } from '@multicam/shared/react';
 import { api, errorMessage, isApiError } from '../../services/api';
 import { session } from '../../services/session';
 import { getServerUrl, normalizeServerUrl, setServerUrl } from '../../services/storage';
 import { deviceFields } from '../../hooks';
-import { Banner, Button, Card, Field, Logo, Row, Screen, Title } from '../../ui/components';
-import { colors } from '../../ui/theme';
+import { validateAccount, validateLoginPassword } from '../../validation';
+import { Banner, Button, Card, Field, Logo, OfflinePill, Row, Screen, Text, Title } from '../../ui/components';
+import { colors, typo } from '../../ui/theme';
 import type { AuthScreenProps } from '../../navigation/types';
+
+type Errors = { account?: string; password?: string; form?: string };
 
 export function LoginScreen({ navigation }: AuthScreenProps<'Login'>) {
   const { notice } = useStore(session);
@@ -17,8 +20,16 @@ export function LoginScreen({ navigation }: AuthScreenProps<'Login'>) {
   const [checking, setChecking] = useState(false);
   const [account, setAccount] = useState('');
   const [password, setPassword] = useState('');
-  const [errors, setErrors] = useState<{ account?: string; password?: string; form?: string }>({});
+  const [errors, setErrors] = useState<Errors>({});
   const [loading, setLoading] = useState(false);
+  const passwordRef = useRef<TextInput>(null);
+
+  const ready = !!account.trim() && !!password;
+
+  const edit = (key: 'account' | 'password', setter: (v: string) => void) => (v: string) => {
+    setter(v);
+    setErrors((e) => (e[key] || e.form ? { ...e, [key]: undefined, form: undefined } : e));
+  };
 
   async function saveServer() {
     const url = normalizeServerUrl(server);
@@ -46,16 +57,19 @@ export function LoginScreen({ navigation }: AuthScreenProps<'Login'>) {
   }
 
   async function onLogin() {
-    const next: typeof errors = {};
-    if (!account.trim()) next.account = 'Nhập email hoặc số điện thoại';
-    if (!password) next.password = 'Nhập mật khẩu';
+    if (loading) return;
+    const next: Errors = {};
+    const accountError = validateAccount(account, true);
+    if (accountError) next.account = accountError;
+    const passwordError = validateLoginPassword(password);
+    if (passwordError) next.password = passwordError;
     setErrors(next);
     if (Object.keys(next).length) return;
 
     setLoading(true);
     try {
       await saveServer();
-      const target = splitAccount(account);
+      const target = splitAccount(account.trim());
       const data = await api.login({ ...target, password, ...deviceFields() });
       await session.signIn({
         role: data.account_role,
@@ -68,15 +82,19 @@ export function LoginScreen({ navigation }: AuthScreenProps<'Login'>) {
         const d = e.data as { verify_required?: string; email?: string | null; phone?: string | null } | null;
         if (d?.verify_required === '1') {
           // Tài khoản chưa kích hoạt → sang màn nhập mã xác thực.
-          const t = splitAccount(account);
+          const t = splitAccount(account.trim());
           navigation.navigate('Verify', { email: d.email ?? t.email, phone: d.email ? undefined : (d.phone ?? t.phone), autoSend: true });
           return;
         }
         setErrors({ account: 'Tài khoản không tồn tại' });
-      } else if (isApiError(e, Codes.PARAM_VALUE_INVALID) && e.field === 'password') {
-        setErrors({ password: 'Sai mật khẩu' });
-      } else if (isApiError(e, Codes.NOT_ACCESS) && (e.data as { reason?: string } | null)?.reason === 'locked') {
+      } else if (isApiError(e, Codes.PARAM_VALUE_INVALID)) {
+        if (e.field === 'password') setErrors({ password: 'Sai mật khẩu' });
+        else if (e.field === 'email' || e.field === 'phone') setErrors({ account: 'Tài khoản không hợp lệ' });
+        else setErrors({ form: errorMessage(e) });
+      } else if (isApiError(e, Codes.NOT_ACCESS)) {
         setErrors({ form: 'Tài khoản đã bị khóa' });
+      } else if (isApiError(e, 'NETWORK')) {
+        setErrors({ form: 'Không kết nối được máy chủ' });
       } else {
         setErrors({ form: errorMessage(e) });
       }
@@ -86,33 +104,48 @@ export function LoginScreen({ navigation }: AuthScreenProps<'Login'>) {
   }
 
   return (
-    <Screen edges={['top', 'bottom', 'left', 'right']}>
-      <View style={{ alignItems: 'center', marginTop: 32, marginBottom: 8, gap: 16 }}>
+    <Screen edges={['top', 'bottom', 'left', 'right']} ambient="auth">
+      <View style={{ alignItems: 'center', marginTop: 40, marginBottom: 8, gap: 14 }}>
         <Logo size={40} />
         <Title>Đăng nhập</Title>
       </View>
 
       {notice ? <Banner kind="success">{notice}</Banner> : null}
 
-      <Card>
+      <Card style={{ gap: 12 }}>
         <Field
-          label="Email hoặc số điện thoại"
+          label="Tài khoản"
           value={account}
-          onChangeText={setAccount}
+          onChangeText={edit('account', setAccount)}
           autoCapitalize="none"
           keyboardType="email-address"
+          placeholder="Email hoặc số điện thoại"
+          returnKeyType="next"
+          onSubmitEditing={() => passwordRef.current?.focus()}
+          submitBehavior="submit"
           error={errors.account}
         />
-        <Field label="Mật khẩu" value={password} onChangeText={setPassword} secureTextEntry error={errors.password} />
-        {errors.form ? <Text style={{ color: colors.danger }}>{errors.form}</Text> : null}
-        <Button title="Đăng nhập" onPress={onLogin} loading={loading} style={{ marginTop: 4 }} />
+        <Field
+          ref={passwordRef}
+          label="Mật khẩu"
+          value={password}
+          onChangeText={edit('password', setPassword)}
+          secureTextEntry
+          autoCapitalize="none"
+          maxLength={20}
+          returnKeyType="go"
+          onSubmitEditing={() => void onLogin()}
+          error={errors.password}
+        />
+        {errors.form ? <Text style={[typo.small, { color: colors.danger }]}>{errors.form}</Text> : null}
+        <Button title="Đăng nhập" onPress={() => void onLogin()} loading={loading} ready={ready} style={{ marginTop: 4 }} />
         <Row style={{ justifyContent: 'space-between' }}>
           <Button title="Quên mật khẩu?" variant="ghost" small onPress={() => navigation.navigate('Forgot')} style={{ paddingHorizontal: 8 }} />
           <Button title="Tạo tài khoản" variant="ghost" small onPress={() => navigation.navigate('Signup')} style={{ paddingHorizontal: 8 }} />
         </Row>
       </Card>
 
-      <Card>
+      <Card style={{ gap: 12 }}>
         <Field
           label="Máy chủ"
           value={server}
@@ -128,8 +161,11 @@ export function LoginScreen({ navigation }: AuthScreenProps<'Login'>) {
         <Row>
           <Button title="Kiểm tra" variant="tonal" small onPress={checkServer} loading={checking} />
           {serverStatus ? (
-            <Text style={{ flex: 1, color: serverStatus.ok ? colors.success : colors.danger, fontSize: 13 }}>{serverStatus.text}</Text>
-          ) : null}
+            <Text style={[typo.small, { flex: 1, color: serverStatus.ok ? colors.success : colors.danger }]}>{serverStatus.text}</Text>
+          ) : (
+            <View style={{ flex: 1 }} />
+          )}
+          <OfflinePill />
         </Row>
       </Card>
     </Screen>

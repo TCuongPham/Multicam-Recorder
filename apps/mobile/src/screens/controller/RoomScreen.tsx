@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
-import { Codes, formatBytes, formatDuration, uuid, type CreateRoomResult, type StopRecordingResult } from '@multicam/shared';
-import { useNow, useRoomConfig, useRoomController, useSessionClock, useSessionSummary, type MemberView, type SummaryRow } from '@multicam/shared/react';
+import { Codes, MAX_RECORDING_SECONDS, formatBytes, formatDuration, readCache, uuid, writeCache, type CreateRoomResult, type StopRecordingResult } from '@multicam/shared';
+import { useNow, useRoomConfig, useRoomController, useSessionClock, useSessionSummary, useStore, type MemberView, type SummaryRow } from '@multicam/shared/react';
 import { api, errorMessage, isApiError } from '../../services/api';
 import { roomChanged } from '../../services/runtime';
 import { previewStore, usePreviewFrame } from '../../services/previews';
 import { useAppState } from '../../hooks';
+import { network } from '../../services/network';
+import { kv } from '../../services/storage';
 import {
+  Text,
   Banner,
   Button,
   Card,
@@ -26,7 +29,7 @@ import {
   SectionTitle,
   Stat,
 } from '../../ui/components';
-import { colors, font, radius, spacing } from '../../ui/theme';
+import { colors, elevation, font, radius, spacing, type } from '../../ui/theme';
 
 const RESOLUTIONS = ['1280x720', '1920x1080', '3840x2160'] as const;
 const FPS_OPTIONS = [24, 30, 60] as const;
@@ -37,6 +40,14 @@ const FRAME_STALE_MS = 5000;
 const FLIP_TIMEOUT_MS = 6000;
 
 type FlipPending = Record<string, { from: string | null; at: number }>;
+
+/** Bản lưu phòng gần nhất để xem khi mất mạng (xóa khi đăng xuất: tiền tố room.cache.). */
+const ROOM_CACHE_KEY = 'room.cache.last';
+interface RoomCache {
+  room_name: string;
+  invite_code: string;
+  members: { member_id: string; camera_name: string }[];
+}
 
 function facingLabel(f: string | null) {
   return f === 'front' ? 'Trước' : f === 'back' ? 'Sau' : '—';
@@ -383,6 +394,8 @@ export function RoomScreen() {
   const startIdRef = useRef<string | null>(null);
   const stopIdRef = useRef<string | null>(null);
   const refreshingInvite = useRef(false);
+  const online = useStore(network);
+  const [cached, setCached] = useState<{ data: RoomCache; savedAt: number } | null>(null);
 
   // create_room khi mở màn hình (server trả lại phòng đang mở nếu có, và làm mới mã mời đã hết hạn).
   const openRoom = useCallback(async () => {
@@ -394,10 +407,18 @@ export function RoomScreen() {
       setClosed(null);
     } catch (e) {
       setOpenError(errorMessage(e));
+      // Mất mạng: hiện danh sách máy đã lưu lần trước.
+      if (isApiError(e, 'NETWORK')) setCached(await readCache<RoomCache>(kv, ROOM_CACHE_KEY));
     } finally {
       setOpening(false);
     }
   }, []);
+
+  // Có mạng trở lại mà chưa mở được phòng → thử lại.
+  useEffect(() => {
+    if (online && !room && !opening && openError) void openRoom();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online]);
 
   useEffect(() => {
     void openRoom();
@@ -410,7 +431,7 @@ export function RoomScreen() {
   const members = view.members;
   // Đổi độ phân giải / fps / giới hạn → máy Remote cập nhật ngay, kể cả khi chưa quay.
   const { config, setConfig } = useRoomConfig(api, roomId, view.room);
-  const maxDuration = maxDurationText ?? String(config.max_duration);
+  const maxDuration = maxDurationText ?? (config.max_duration ? String(config.max_duration) : ''); // trống = không giới hạn
 
   // Socket báo phòng thay đổi → làm mới ngay, không chờ nhịp sync.
   useEffect(() => roomChanged.subscribe((p) => p.room_id === roomId && view.refresh()), [roomId, view.refresh]);
@@ -421,6 +442,18 @@ export function RoomScreen() {
 
   // Máy rời phòng → bỏ khung hình xem trước của máy đó.
   const memberKey = members.map((m) => m.member_id).join(',');
+
+  // Lưu danh sách máy (tên) để xem lại khi mất mạng.
+  const cacheSig = members.map((m) => `${m.member_id}:${m.camera_name}`).join('|');
+  useEffect(() => {
+    if (!roomId || view.isLoading || view.error) return;
+    void writeCache<RoomCache>(kv, ROOM_CACHE_KEY, {
+      room_name: room?.room_name ?? '',
+      invite_code: view.room?.invite_code || room?.invite_code || '',
+      members: members.map((m) => ({ member_id: m.member_id, camera_name: m.camera_name })),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomId, cacheSig, view.isLoading]);
   useEffect(() => {
     if (!view.isLoading) previewStore.retain(memberKey ? memberKey.split(',') : []);
   }, [memberKey, view.isLoading]);
@@ -617,7 +650,28 @@ export function RoomScreen() {
     return (
       <Screen>
         {closed ? <Banner kind="info">{closed}</Banner> : null}
-        {openError ? <Banner kind="danger">{openError}</Banner> : null}
+        {openError ? <Banner kind={cached && !closed ? 'warning' : 'danger'}>{cached && !closed ? 'Ngoại tuyến · dữ liệu đã lưu' : openError}</Banner> : null}
+        {cached && !closed && openError ? (
+          <Card style={{ gap: spacing.sm }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <SectionTitle>Camera</SectionTitle>
+              {cached.data.invite_code ? <Muted style={{ fontVariant: font.tabular }}>{cached.data.invite_code}</Muted> : null}
+            </Row>
+            {cached.data.members.length ? (
+              cached.data.members.map((m) => (
+                <Row key={m.member_id} style={{ gap: 8 }}>
+                  <View style={[styles.onlineDot, { backgroundColor: colors.muted }]} />
+                  <Text style={[styles.tileName, { fontSize: 15 }]} numberOfLines={1}>
+                    {m.camera_name}
+                  </Text>
+                  <Muted>Mất kết nối</Muted>
+                </Row>
+              ))
+            ) : (
+              <Muted>Chưa có máy nào</Muted>
+            )}
+          </Card>
+        ) : null}
         <Button title={closed ? 'Tạo phòng' : 'Thử lại'} onPress={openRoom} loading={opening} />
       </Screen>
     );
@@ -665,13 +719,14 @@ export function RoomScreen() {
           label="Giới hạn (giây)"
           value={maxDuration}
           onChangeText={(v) => {
-            const digits = v.replace(/\D/g, '').slice(0, 5);
+            const digits = v.replace(/\D/g, '').slice(0, 6);
             setMaxDurationText(digits);
-            setConfig({ max_duration: Math.min(4 * 3600, Number(digits) || 0) });
+            setConfig({ max_duration: Math.min(MAX_RECORDING_SECONDS, Number(digits) || 0) });
           }}
           onBlur={() => setMaxDurationText(null)}
+          error={Number(maxDurationText ?? 0) > MAX_RECORDING_SECONDS ? `Tối đa ${MAX_RECORDING_SECONDS} giây (4 giờ)` : null}
           keyboardType="number-pad"
-          placeholder="0"
+          placeholder="Không giới hạn"
           editable={!isRecording}
         />
         <Row style={{ marginTop: spacing.xs }}>
@@ -771,7 +826,7 @@ export function RoomScreen() {
 const styles = StyleSheet.create({
   inviteCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   qrBox: { backgroundColor: '#FFFFFF', padding: spacing.sm, borderRadius: radius.md },
-  invite: { fontSize: 32, fontWeight: font.heading, letterSpacing: 6, color: colors.text, fontVariant: font.tabular },
+  invite: { fontSize: 32, ...type(600), letterSpacing: 6, color: colors.text, fontVariant: font.tabular },
   sessionRec: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -782,24 +837,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
-  sessionRecText: { color: colors.onMedia, fontWeight: font.heading, fontVariant: font.tabular, fontSize: 13 },
-  recGlyph: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.accentInk },
+  sessionRecText: { color: colors.onMedia, ...type(600), fontVariant: font.tabular, fontSize: 13 },
+  recGlyph: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primaryInk },
   stopGlyph: { width: 10, height: 10, borderRadius: 2, backgroundColor: colors.dangerInk },
   pageText: { color: colors.text, fontVariant: font.tabular, minWidth: 36, textAlign: 'center', fontSize: 13 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   tile: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
     overflow: 'hidden',
+    ...elevation(1),
   },
-  tileName: { flex: 1, color: colors.text, fontWeight: font.heading, fontSize: 14 },
+  tileName: { flex: 1, color: colors.text, ...type(600), fontSize: 15 },
   tileStatus: { fontSize: 12 },
   onlineDot: { width: 6, height: 6, borderRadius: 3 },
   frame: { width: '100%', aspectRatio: 4 / 3, backgroundColor: colors.media, overflow: 'hidden', borderRadius: 0 },
   framePlaceholder: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', gap: 6 },
-  frameHint: { color: colors.onMediaMuted, fontSize: 11 },
+  frameHint: { color: colors.onMediaMuted, fontSize: 12 },
   lostOverlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', gap: 2, zIndex: 2 },
-  lostText: { color: colors.onMedia, fontWeight: font.heading, fontSize: 13 },
+  lostText: { color: colors.onMedia, ...type(600), fontSize: 13 },
   frameTop: {
     position: 'absolute',
     top: 6,
@@ -819,9 +877,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
-  recText: { color: colors.onMedia, fontSize: 11, fontWeight: font.heading, fontVariant: font.tabular },
+  recText: { color: colors.onMedia, fontSize: 12, ...type(600), fontVariant: font.tabular },
   facingBadge: { backgroundColor: colors.overlay, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2 },
-  facingText: { color: colors.onMedia, fontSize: 11, fontWeight: font.medium },
+  facingText: { color: colors.onMedia, fontSize: 12, ...type(500) },
   backdrop: { flex: 1, backgroundColor: colors.backdrop, justifyContent: 'center', padding: spacing.lg },
   modal: {
     backgroundColor: colors.surface,
@@ -837,8 +895,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  summaryHead: { color: colors.muted, fontSize: 12, fontWeight: font.medium },
-  summaryName: { color: colors.text, fontWeight: font.medium, fontSize: 14 },
+  summaryHead: { color: colors.muted, fontSize: 12, ...type(500) },
+  summaryName: { color: colors.text, ...type(500), fontSize: 15 },
   summaryDuration: { color: colors.muted, fontSize: 13, fontVariant: font.tabular },
   summaryStatus: { fontSize: 13, textAlign: 'right' },
 });

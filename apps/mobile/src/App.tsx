@@ -1,18 +1,27 @@
 import React, { useEffect } from 'react';
 import { Alert, AppState, Platform, View } from 'react-native';
-import { NavigationContainer, DarkTheme, DefaultTheme, createNavigationContainerRef } from '@react-navigation/native';
+import { NavigationContainer, DarkTheme, DefaultTheme, createNavigationContainerRef, useNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query';
 import { useStore } from '@multicam/shared/react';
+import {
+  useFonts,
+  BeVietnamPro_400Regular,
+  BeVietnamPro_500Medium,
+  BeVietnamPro_600SemiBold,
+  BeVietnamPro_700Bold,
+} from '@expo-google-fonts/be-vietnam-pro';
 import { session } from './services/session';
 import { startRuntime } from './services/runtime';
+import { startNetwork } from './services/network';
+import { onNotificationUrl, setupNotifications, startPushSync } from './services/push';
 import { remoteAgent } from './services/remote';
 import { cameraBridge } from './services/recorder';
-import { Icon, Logo, Loading, type IconName } from './ui/components';
-import { colors, font, scheme } from './ui/theme';
+import { Avatar, Icon, Logo, Loading, OfflinePill, PressableScale, type IconName } from './ui/components';
+import { colors, fonts, scheme, type } from './ui/theme';
 import type { AppStackParams, AuthStackParams, TabParams } from './navigation/types';
 import { LoginScreen } from './screens/auth/LoginScreen';
 import { SignupScreen } from './screens/auth/SignupScreen';
@@ -72,6 +81,12 @@ const navTheme = {
     primary: colors.accent,
     notification: colors.rec,
   },
+  fonts: {
+    regular: { fontFamily: fonts.regular, fontWeight: 'normal' as const },
+    medium: { fontFamily: fonts.medium, fontWeight: 'normal' as const },
+    bold: { fontFamily: fonts.semibold, fontWeight: 'normal' as const },
+    heavy: { fontFamily: fonts.bold, fontWeight: 'normal' as const },
+  },
 };
 
 const tabIcon =
@@ -86,21 +101,36 @@ function HeaderLogo() {
   );
 }
 
+/** Góc phải thanh tiêu đề: viên Ngoại tuyến + ảnh đại diện (nhấn → Cài đặt). */
+function HeaderRight() {
+  const { info } = useStore(session);
+  const navigation = useNavigation<{ navigate: (name: 'Settings') => void }>();
+  return (
+    <View style={{ marginRight: 16, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <OfflinePill />
+      <PressableScale accessibilityRole="button" accessibilityLabel="Tài khoản" hitSlop={8} onPress={() => navigation.navigate('Settings')}>
+        <Avatar user={info?.user} size={30} />
+      </PressableScale>
+    </View>
+  );
+}
+
 const headerOptions = {
   headerTitleAlign: 'center' as const,
   headerStyle: { backgroundColor: colors.bg },
   headerTintColor: colors.text,
-  headerTitleStyle: { fontWeight: font.heading, fontSize: 16, color: colors.text },
+  headerTitleStyle: { ...type(600), fontSize: 17, color: colors.text },
   headerShadowVisible: false,
 };
 
 const tabOptions = {
   ...headerOptions,
   headerLeft: () => <HeaderLogo />,
+  headerRight: () => <HeaderRight />,
   tabBarActiveTintColor: colors.accent,
   tabBarInactiveTintColor: colors.muted,
-  tabBarStyle: { backgroundColor: colors.surface, borderTopWidth: 0, elevation: 0 },
-  tabBarLabelStyle: { fontSize: 11, fontWeight: font.medium },
+  tabBarStyle: { backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, elevation: 0 },
+  tabBarLabelStyle: { ...type(500), fontSize: 12 },
 };
 
 function ControllerTabs() {
@@ -173,11 +203,36 @@ function AuthNavigator() {
   );
 }
 
+/** Nhấn thông báo → mở tab tương ứng (data.url: '/library', '/camera', '/room'). */
+function openNotificationUrl(url: string, tries = 0) {
+  const s = session.getState();
+  if (s.status === 'loading' || !navigationRef.isReady()) {
+    if (tries < 30) setTimeout(() => openNotificationUrl(url, tries + 1), 300);
+    return;
+  }
+  if (s.status !== 'signedIn' || !s.info) return;
+  const role = s.info.role;
+  // Đang quay thì không rời tab Quay.
+  if (role === 'remote' && (remoteAgent.getState().recordingState === 'recording' || cameraBridge.getState().recording)) return;
+  let screen: keyof TabParams | null = null;
+  if (url.startsWith('/library')) screen = 'Library';
+  else if (url.startsWith('/camera')) screen = role === 'remote' ? 'Camera' : null;
+  else if (url.startsWith('/room')) screen = role === 'controller' ? 'Room' : 'Camera';
+  if (screen) navigationRef.navigate('Tabs', { screen });
+}
+
 function Root() {
   const s = useStore(session);
 
   useEffect(() => {
-    void session.restore().then(() => startRuntime());
+    setupNotifications();
+    void session.restore().then(() => {
+      // Sau loadSettings (địa chỉ máy chủ) mới gửi bù các lần đăng xuất lúc mất mạng.
+      startNetwork();
+      startRuntime();
+      startPushSync();
+    });
+    return onNotificationUrl((url) => openNotificationUrl(url));
   }, []);
 
   useEffect(() => {
@@ -192,6 +247,18 @@ function Root() {
 }
 
 export default function App() {
+  const [fontsLoaded, fontError] = useFonts({
+    BeVietnamPro_400Regular,
+    BeVietnamPro_500Medium,
+    BeVietnamPro_600SemiBold,
+    BeVietnamPro_700Bold,
+  });
+  useEffect(() => {
+    if (fontError) console.warn('Không nạp được font Be Vietnam Pro, dùng font hệ thống', fontError);
+  }, [fontError]);
+  // Giữ màn chờ tới khi font nạp xong (lỗi thì vẫn chạy tiếp với font hệ thống).
+  if (!fontsLoaded && !fontError) return <Loading />;
+
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>

@@ -25,7 +25,8 @@ export type IconName =
   | 'qr'
   | 'key'
   | 'maximize'
-  | 'select-all';
+  | 'select-all'
+  | 'bell';
 
 /** Bộ biểu tượng nét mảnh (viewBox 24, nét 1.75). */
 export function Icon({
@@ -208,6 +209,14 @@ export function Icon({
       break;
     case 'maximize':
       body = <Path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" {...s} />;
+      break;
+    case 'bell':
+      body = (
+        <>
+          <Path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z" {...s} />
+          <Path d="M10 20.5a2 2 0 0 0 4 0" {...s} />
+        </>
+      );
       break;
     case 'select-all':
       body = (

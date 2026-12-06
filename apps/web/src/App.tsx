@@ -1,4 +1,4 @@
-import { NavLink, Navigate, Outlet, Route, Routes } from 'react-router';
+import { Link, NavLink, Navigate, Outlet, Route, Routes } from 'react-router';
 import { useStore } from '@multicam/shared/react';
 import { ForgotPage, LoginPage, SignupPage, VerifyPage } from './pages/AuthPages';
 import { CameraPage } from './pages/CameraPage';
@@ -6,7 +6,8 @@ import { LibraryPage } from './pages/LibraryPage';
 import { RemoteLibraryPage } from './pages/RemoteLibraryPage';
 import { RoomPage } from './pages/RoomPage';
 import { SettingsPage } from './pages/SettingsPage';
-import { useSession } from './lib/session';
+import { useOnline, useSession } from './lib/session';
+import { Avatar } from './components/ui';
 import { Logo } from './components/icons';
 import type { RemoteRuntime } from './lib/remoteRuntime';
 
@@ -18,6 +19,7 @@ function RecordingDot({ runtime }: { runtime: RemoteRuntime }) {
 
 function Shell() {
   const { session, runtime } = useSession();
+  const online = useOnline();
   if (!session) return <Navigate to="/login" replace />;
   const isController = session.role === 'controller';
   return (
@@ -43,6 +45,11 @@ function Shell() {
           )}
           <NavLink to="/settings">Cài đặt</NavLink>
         </nav>
+        {!online ? <span className="offline-pill">Ngoại tuyến</span> : null}
+        <Link to="/settings" className="user-chip" title="Tài khoản">
+          <Avatar src={session.user.avatar_url} name={`${session.user.last_name} ${session.user.first_name}`} size={28} />
+          <span className="user-chip-name">{session.user.first_name}</span>
+        </Link>
       </header>
       <main>
         <Outlet />

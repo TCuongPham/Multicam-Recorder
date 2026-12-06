@@ -12,6 +12,7 @@ import {
   getVerifyCodeSchema,
   loginSchema,
   logoutSchema,
+  logoutTokenSchema,
   refreshSchema,
   signupSchema,
 } from '@multicam/shared';
@@ -191,7 +192,23 @@ authRouter.post('/auth/logout', requireAuth, async (req, res) => {
   const a = auth(req);
   parse(logoutSchema, req.body);
   if (a.deviceId) await leaveAllRooms([a.deviceId]);
+  if (a.deviceId) await prisma.pushSubscription.deleteMany({ where: { deviceId: a.deviceId } });
   await prisma.authSession.update({ where: { id: a.sessionId }, data: { revokedAt: new Date() } });
+  send(res, {});
+});
+
+// Mở rộng: đăng xuất bằng refresh token — dùng khi access token đã hết hạn, hoặc gửi bù lần đăng xuất lúc mất mạng.
+// Luôn trả 1000 (phiên không còn / đã thu hồi cũng coi là xong) để client xóa khỏi hàng chờ.
+authRouter.post('/auth/logout/token', async (req, res) => {
+  const body = parse(logoutTokenSchema, req.body);
+  const session = await prisma.authSession.findUnique({ where: { refreshTokenHash: sha256(body.refresh_token) } });
+  if (session && !session.revokedAt) {
+    if (session.deviceId) {
+      await leaveAllRooms([session.deviceId]);
+      await prisma.pushSubscription.deleteMany({ where: { deviceId: session.deviceId } });
+    }
+    await prisma.authSession.update({ where: { id: session.id }, data: { revokedAt: new Date() } });
+  }
   send(res, {});
 });
 

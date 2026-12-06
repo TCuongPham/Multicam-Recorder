@@ -7,3 +7,4 @@ export * from './api';
 export * from './realtime';
 export * from './remote/RemoteAgent';
 export * from './upload/UploadManager';
+export * from './offline';

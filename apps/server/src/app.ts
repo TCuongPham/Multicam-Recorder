@@ -7,6 +7,7 @@ import { env } from './env';
 import { errorHandler, send } from './lib/http';
 import { authRouter } from './routes/auth';
 import { roomsRouter } from './routes/rooms';
+import { usersRouter } from './routes/users';
 import { filesRouter, videosRouter } from './routes/videos';
 
 // Bảng đường dẫn API để phân biệt "sai method" (9997) với "không tồn tại".
@@ -19,7 +20,11 @@ const API_ROUTES: { pattern: RegExp; methods: string[] }[] = [
   { pattern: /^\/auth\/password\/forgot$/, methods: ['POST'] },
   { pattern: /^\/auth\/password$/, methods: ['PUT'] },
   { pattern: /^\/auth\/logout$/, methods: ['POST'] },
-  { pattern: /^\/users\/me$/, methods: ['DELETE'] },
+  { pattern: /^\/auth\/logout\/token$/, methods: ['POST'] },
+  { pattern: /^\/users\/me$/, methods: ['GET', 'PUT', 'DELETE'] },
+  { pattern: /^\/users\/me\/avatar$/, methods: ['PUT', 'DELETE'] },
+  { pattern: /^\/devices\/[^/]+$/, methods: ['PUT'] },
+  { pattern: /^\/push\/(key|subscribe|unsubscribe)$/, methods: ['GET', 'POST'] },
   { pattern: /^\/rooms$/, methods: ['POST'] },
   { pattern: /^\/rooms\/join$/, methods: ['POST'] },
   { pattern: /^\/rooms\/[^/]+\/members$/, methods: ['GET'] },
@@ -50,6 +55,7 @@ export function createApp() {
   app.get('/health', (_req, res) => send(res, { server_time: new Date().toISOString(), version: '1.0.0' }));
 
   app.use(authRouter);
+  app.use(usersRouter);
   app.use(roomsRouter);
   app.use(videosRouter);
   app.use(filesRouter);

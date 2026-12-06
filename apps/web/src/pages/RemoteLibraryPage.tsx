@@ -4,7 +4,7 @@ import { useStore, useVideoLibrary } from '@multicam/shared/react';
 import { Banner, EmptyState, Modal } from '../components/ui';
 import { UploadMiniCard } from '../components/UploadMiniCard';
 import { clipStore, type ClipRecord } from '../lib/clipStore';
-import { api, tabKv } from '../lib/platform';
+import { api, userKv } from '../lib/platform';
 import { useSession } from '../lib/session';
 import { VideoCard, VideoPlayerModal, VideoSpecs } from './LibraryPage';
 
@@ -98,7 +98,9 @@ function LocalClips() {
 }
 
 function ServerClips() {
-  const lib = useVideoLibrary(api, tabKv, { pageSize: 24 });
+  const { session } = useSession();
+  const libraryKv = useMemo(() => userKv(session?.user.id ?? 'anon'), [session?.user.id]);
+  const lib = useVideoLibrary(api, libraryKv, { pageSize: 24 });
   const [playing, setPlaying] = useState<VideoItem | null>(null);
   if (lib.isLoading) return <div className="muted">Đang tải…</div>;
   return (

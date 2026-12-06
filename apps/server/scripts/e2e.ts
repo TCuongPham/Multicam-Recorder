@@ -251,11 +251,39 @@ async function main() {
   const rejoin = await remote.joinRoom({ invite_code: room.invite_code, device_id: deviceA, camera_name: 'Cam Phai', grant_control: true });
   const afterRejoin = (await ctrl.syncRoom(room.room_id)).members.find((m) => m.member_id === rejoin.member_id);
   ok(afterRejoin?.upload_state === 'none' && afterRejoin.recording_state === 'idle', 'vào lại phòng: xóa trạng thái "Đã lưu clip / Đã upload" cũ');
+  // Đổi tên camera ở Cài đặt → Controller thấy ngay tên mới trong phòng (mở rộng).
+  await expectCode(remote.renameDevice(deviceA, '   '), Codes.PARAM_VALUE_INVALID, 'đổi tên camera rỗng');
+  const renamed = await remote.renameDevice(deviceA, 'Cam Giữa');
+  const afterRename = (await ctrl.syncRoom(room.room_id)).members.find((m) => m.member_id === rejoin.member_id);
+  ok(renamed.camera_name === 'Cam Giữa' && afterRename?.camera_name === 'Cam Giữa', 'đổi tên camera đồng bộ vào phòng');
   const left = await remote.leaveRoom(room.room_id, deviceA);
   ok(left.device_id === deviceA && rejoin.member_id !== joined.member_id, 'leave_room');
   const closed = await ctrl.closeRoom(room.room_id);
   ok(closed.session_stopped === 0, 'close_room');
   await expectCode(ctrl.syncRoom(room.room_id), Codes.ROOM_CLOSED, 'sync_room phòng đã đóng');
+
+  // ---------- Mở rộng: hồ sơ, ảnh đại diện, thông báo, đăng xuất bằng refresh token ----------
+  console.log('Mở rộng: hồ sơ, ảnh đại diện, thông báo');
+  const me = await remote.getMe();
+  ok(me.email === email && me.avatar_url === null, 'get_me');
+  await expectCode(remote.updateProfile({ first_name: '', last_name: 'X' }), Codes.PARAM_VALUE_INVALID, 'sửa hồ sơ thiếu tên');
+  const prof = await remote.request<{ first_name: string; email: string }>('PUT', '/users/me', { body: { first_name: 'Bình', last_name: 'Trần', email: 'hack@x.vn' } });
+  ok(prof.data.first_name === 'Bình' && prof.data.email === email, 'sửa họ tên; email cố định không đổi');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const withAvatar = await remote.uploadAvatar(new Uint8Array(png), 'image/png');
+  const avatarRes = await fetch(`${BASE}${withAvatar.avatar_url}`);
+  ok(!!withAvatar.avatar_url && avatarRes.status === 200 && avatarRes.headers.get('content-type')?.includes('image/png'), 'tải ảnh đại diện và xem được');
+  await expectCode(remote.uploadAvatar(new TextEncoder().encode('not an image at all, just text'), 'text/plain'), Codes.PARAM_TYPE_INVALID, 'ảnh đại diện sai định dạng');
+  ok((await remote.removeAvatar()).avatar_url === null && (await fetch(`${BASE}${withAvatar.avatar_url}`)).status === 404, 'xóa ảnh đại diện');
+  ok(!!(await remote.getPushKey()).public_key, 'lấy khóa VAPID cho Web Push');
+  await expectCode(remote.pushSubscribe({ kind: 'expo', endpoint: 'not-a-push-token' }), Codes.PARAM_VALUE_INVALID, 'push token sai định dạng');
+  const sub = await remote.pushSubscribe({ kind: 'expo', endpoint: 'ExponentPushToken[e2e-test-token]' });
+  ok(!!sub.id, 'đăng ký nhận thông báo');
+  const remoteOff = client();
+  await remoteOff.login({ email, password: 'abc123', device_id: uuid(), device_type: 1, device_name: 'Offline' });
+  const { pendingRefreshToken } = await remoteOff.logout();
+  ok(pendingRefreshToken === null, 'đăng xuất (thu hồi bằng refresh token)');
+  ok(await remoteOff.revokeRefreshToken('rt_does_not_exist_000000'), 'thu hồi token không tồn tại vẫn 1000 (gửi bù idempotent)');
 
   // ---------- A (tiếp). Mật khẩu, đăng xuất, xóa tài khoản ----------
   console.log('A. Mật khẩu, đăng xuất, xóa tài khoản');

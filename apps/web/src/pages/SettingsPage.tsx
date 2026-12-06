@@ -1,27 +1,273 @@
-import { useState, type FormEvent } from 'react';
-import { ApiError, changePasswordSchema, fieldErrors } from '@multicam/shared';
-import { Banner, Field, Modal, errorText } from '../components/ui';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ApiError, Codes, MAX_AVATAR_BYTES, cameraNameSchema, changePasswordSchema, fieldErrors, updateProfileSchema } from '@multicam/shared';
+import { IconBell, IconPencil, IconTrash } from '../components/icons';
+import { Avatar, Banner, Field, Modal, errorText, idle } from '../components/ui';
 import { api } from '../lib/platform';
-import { useSession } from '../lib/session';
+import { disablePush, enablePush, isPushEnabled, pushSupported } from '../lib/push';
+import { useOnline, useSession } from '../lib/session';
+
+/** Thu nhỏ ảnh về tối đa 512×512 (cắt vuông giữa ảnh), JPEG — gọn nhẹ cho ảnh đại diện. */
+async function squareJpeg(file: File, size = 512): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  const side = Math.min(bitmap.width, bitmap.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = Math.min(size, side);
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Không đọc được ảnh'))), 'image/jpeg', 0.85));
+}
 
 export function SettingsPage() {
   const { session, signOut, runtime } = useSession();
+  const online = useOnline();
+  const isController = session?.role === 'controller';
+
+  return session ? (
+    <div className="page narrow">
+      <h1>Cài đặt</h1>
+      <ProfileCard key={session.user.id} />
+      {!isController && runtime ? <CameraNameCard /> : null}
+      <NotificationCard />
+      <PasswordCard />
+      <section className="card">
+        <button className="btn btn-block" onClick={() => void signOut()}>
+          Đăng xuất{!online ? ' (ngoại tuyến)' : ''}
+        </button>
+      </section>
+      {/* Ẩn mục xóa tài khoản khi account_role = controller. */}
+      {!isController ? <DeleteAccountCard /> : null}
+    </div>
+  ) : null;
+}
+
+// ---------- Hồ sơ: họ tên + ảnh đại diện; email / số điện thoại / vai trò cố định ----------
+function ProfileCard() {
+  const { session, updateSession } = useSession();
+  const user = session!.user;
+  const [form, setForm] = useState({ last_name: user.last_name, first_name: user.first_name });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const changed = form.last_name.trim() !== user.last_name || form.first_name.trim() !== user.first_name;
+  const ready = changed && !!form.last_name.trim() && !!form.first_name.trim();
+
+  // Làm mới hồ sơ từ server (đổi ở máy khác); mất mạng thì giữ bản đã lưu.
+  useEffect(() => {
+    void api
+      .getMe()
+      .then((u) => updateSession({ user: u }))
+      .catch(() => undefined);
+  }, [updateSession]);
+
+  const set = (k: 'last_name' | 'first_name') => (v: string) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    setErrors({});
+    setMsg(null);
+  };
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    const parsed = updateProfileSchema.safeParse(form);
+    if (!parsed.success) return setErrors(fieldErrors(parsed.error));
+    if (!changed) return;
+    setBusy(true);
+    try {
+      const u = await api.updateProfile(parsed.data);
+      updateSession({ user: u });
+      setForm({ last_name: u.last_name, first_name: u.first_name });
+      setMsg({ kind: 'success', text: 'Đã lưu' });
+    } catch (err) {
+      setMsg({ kind: 'error', text: errorText(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pickAvatar = async (file: File | undefined) => {
+    if (!file) return;
+    setMsg(null);
+    if (!/^image\//.test(file.type)) return setMsg({ kind: 'error', text: 'Chọn một tệp ảnh' });
+    setAvatarBusy(true);
+    try {
+      const blob = await squareJpeg(file);
+      if (blob.size > MAX_AVATAR_BYTES) throw new Error('Ảnh quá lớn');
+      updateSession({ user: await api.uploadAvatar(blob, 'image/jpeg') });
+    } catch (err) {
+      setMsg({ kind: 'error', text: errorText(err) });
+    } finally {
+      setAvatarBusy(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  const removeAvatar = async () => {
+    setAvatarBusy(true);
+    try {
+      updateSession({ user: await api.removeAvatar() });
+    } catch (err) {
+      setMsg({ kind: 'error', text: errorText(err) });
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const fullName = `${user.last_name} ${user.first_name}`;
+  return (
+    <section className="card">
+      <div className="profile-head">
+        <button className="avatar-edit" onClick={() => fileRef.current?.click()} disabled={avatarBusy} title="Đổi ảnh" aria-label="Đổi ảnh đại diện">
+          <Avatar src={user.avatar_url} name={fullName} size={72} />
+          <span className="avatar-badge">
+            <IconPencil size={14} />
+          </span>
+        </button>
+        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => void pickAvatar(e.target.files?.[0])} />
+        <div className="who">
+          <strong>{fullName}</strong>
+          <span className={`role role-${session!.role}`} style={{ alignSelf: 'flex-start' }}>
+            {session!.role === 'controller' ? 'Controller' : 'Remote'}
+          </span>
+          {user.avatar_url ? (
+            <button className="btn btn-sm btn-ghost" style={{ alignSelf: 'flex-start', paddingLeft: 0 }} onClick={() => void removeAvatar()} disabled={avatarBusy}>
+              <IconTrash size={14} /> Xóa ảnh
+            </button>
+          ) : null}
+        </div>
+      </div>
+      {msg ? <Banner kind={msg.kind}>{msg.text}</Banner> : null}
+      <form className="form" onSubmit={save}>
+        <div className="row-2">
+          <Field label="Họ" name="last_name" value={form.last_name} onChange={set('last_name')} error={errors.last_name} autoComplete="family-name" maxLength={50} />
+          <Field label="Tên" name="first_name" value={form.first_name} onChange={set('first_name')} error={errors.first_name} autoComplete="given-name" maxLength={50} />
+        </div>
+        {user.email ? <Field label="Email" name="email" value={user.email} onChange={() => undefined} readOnly /> : null}
+        {user.phone ? <Field label="Số điện thoại" name="phone" value={user.phone} onChange={() => undefined} readOnly /> : null}
+        <button className={`btn btn-primary ${idle(ready)}`} disabled={busy}>
+          Lưu
+        </button>
+      </form>
+    </section>
+  );
+}
+
+// ---------- Tên camera (máy Remote): một nguồn duy nhất, đồng bộ với server và phòng đang tham gia ----------
+function CameraNameCard() {
+  const { session, runtime, updateSession } = useSession();
+  const current = runtime?.getCameraName() || session!.cameraName;
+  const [name, setName] = useState(current);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const ready = !!name.trim() && name.trim() !== current;
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    const parsed = cameraNameSchema.safeParse(name);
+    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Không hợp lệ');
+    if (parsed.data === current) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.renameDevice(session!.deviceId, parsed.data);
+      runtime?.setCameraName(res.camera_name);
+      updateSession({ cameraName: res.camera_name });
+      setName(res.camera_name);
+      setSaved(true);
+    } catch (err) {
+      setError(err instanceof ApiError && err.code === 'NETWORK' ? 'Cần có mạng để đổi tên' : errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="card">
+      <h2>Tên camera</h2>
+      <form className="form" onSubmit={save}>
+        <Field
+          label="Tên hiển thị trong phòng"
+          name="camera_name"
+          value={name}
+          onChange={(v) => {
+            setName(v);
+            setSaved(false);
+            setError(null);
+          }}
+          error={error}
+          hint={saved ? 'Đã lưu' : null}
+          maxLength={40}
+        />
+        <button className={`btn btn-primary ${idle(ready)}`} disabled={busy}>
+          Lưu
+        </button>
+      </form>
+    </section>
+  );
+}
+
+// ---------- Thông báo đẩy ----------
+function NotificationCard() {
+  const [on, setOn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const supported = pushSupported();
+
+  useEffect(() => {
+    void isPushEnabled().then(setOn);
+  }, []);
+
+  const toggle = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      if (on) {
+        await disablePush();
+        setOn(false);
+      } else {
+        const r = await enablePush();
+        if (r === 'ok') setOn(true);
+        else setMsg(r === 'denied' ? 'Trình duyệt đang chặn thông báo' : r === 'unsupported' ? 'Cần mở trang qua https://' : r === 'cert' ? 'Chứng chỉ HTTPS chưa được tin cậy' : 'Không bật được thông báo');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="card">
+      <div className="setting-row">
+        <IconBell size={20} />
+        <div className="text">
+          <strong>Thông báo</strong>
+          <div className="muted small">{msg ?? (supported ? (on ? 'Đang bật' : 'Đang tắt') : 'Cần mở trang qua https://')}</div>
+        </div>
+        <button className={`switch ${on ? 'on' : ''}`} role="switch" aria-checked={on} aria-label="Thông báo" disabled={busy || !supported} onClick={() => void toggle()} />
+      </div>
+    </section>
+  );
+}
+
+// ---------- Đổi mật khẩu ----------
+function PasswordCard() {
   const [pw, setPw] = useState({ old_password: '', new_password: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [deleteStep, setDeleteStep] = useState<0 | 1 | 2>(0);
-  const [deletePw, setDeletePw] = useState('');
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const ready = !!pw.old_password && pw.new_password.length >= 6;
 
-  if (!session) return null;
-  const isController = session.role === 'controller';
+  const set = (k: 'old_password' | 'new_password') => (v: string) => {
+    setPw((p) => ({ ...p, [k]: v }));
+    setErrors({});
+    setMsg(null);
+  };
 
-  const changePassword = async (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     const parsed = changePasswordSchema.safeParse(pw);
     if (!parsed.success) return setErrors(fieldErrors(parsed.error));
-    setErrors({});
     setBusy(true);
     try {
       await api.changePassword(parsed.data);
@@ -36,100 +282,97 @@ export function SettingsPage() {
     }
   };
 
+  return (
+    <section className="card">
+      <h2>Đổi mật khẩu</h2>
+      {msg ? <Banner kind={msg.kind}>{msg.text}</Banner> : null}
+      <form className="form" onSubmit={submit}>
+        <Field label="Mật khẩu hiện tại" name="old_password" type="password" value={pw.old_password} onChange={set('old_password')} error={errors.old_password} autoComplete="current-password" />
+        <Field label="Mật khẩu mới" placeholder="6–20 ký tự" name="new_password" type="password" value={pw.new_password} onChange={set('new_password')} error={errors.new_password} autoComplete="new-password" maxLength={20} />
+        <button className={`btn btn-primary ${idle(ready)}`} disabled={busy}>
+          Lưu
+        </button>
+      </form>
+    </section>
+  );
+}
+
+// ---------- Xóa tài khoản (chỉ Remote) ----------
+function DeleteAccountCard() {
+  const { session, signOut, runtime } = useSession();
+  const [step, setStep] = useState<0 | 1 | 2>(0);
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const close = () => {
+    setStep(0);
+    setPassword('');
+    setError(null);
+  };
+
   const deleteAccount = async () => {
     setBusy(true);
-    setDeleteError(null);
+    setError(null);
     try {
       const roomId = runtime?.agent.getState().roomId;
-      if (roomId) await api.leaveRoom(roomId, session.deviceId).catch(() => undefined);
-      await api.deleteAccount(deletePw);
+      if (roomId) await api.leaveRoom(roomId, session!.deviceId).catch(() => undefined);
+      await api.deleteAccount(password);
       await signOut({ callApi: false, message: 'Đã xóa tài khoản' });
     } catch (err) {
-      setDeleteError(err instanceof ApiError && err.field === 'password' ? 'Sai mật khẩu' : errorText(err));
+      if (err instanceof ApiError && err.field === 'password') {
+        setError('Sai mật khẩu');
+        setStep(1);
+      } else setError(err instanceof ApiError && err.code === Codes.NOT_ACCESS ? 'Không thể xóa tài khoản này' : errorText(err));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="page narrow">
-      <h1>Cài đặt</h1>
-      <section className="card">
-        <div className="section-head" style={{ marginBottom: 4 }}>
-          <h2>
-            {session.user.last_name} {session.user.first_name}
-          </h2>
-          <span className={`role role-${session.role}`}>{isController ? 'Controller' : 'Remote'}</span>
-        </div>
-        <div className="muted small">{session.user.email ?? session.user.phone}</div>
-      </section>
-
-      <section className="card">
-        <h2>Đổi mật khẩu</h2>
-        {msg ? <Banner kind={msg.kind}>{msg.text}</Banner> : null}
-        <form className="form" onSubmit={changePassword}>
-          <Field label="Mật khẩu hiện tại" name="old_password" type="password" value={pw.old_password} onChange={(v) => setPw({ ...pw, old_password: v })} error={errors.old_password} autoComplete="current-password" />
-          <Field label="Mật khẩu mới" placeholder="6–20 ký tự" name="new_password" type="password" value={pw.new_password} onChange={(v) => setPw({ ...pw, new_password: v })} error={errors.new_password} autoComplete="new-password" maxLength={20} />
-          <button className="btn btn-primary" disabled={busy}>
-            Lưu
-          </button>
-        </form>
-      </section>
-
-      <section className="card">
-        <button className="btn btn-block" onClick={() => void signOut()}>
-          Đăng xuất
-        </button>
-      </section>
-
-      {/* Ẩn mục xóa tài khoản khi account_role = controller. */}
-      {!isController ? (
-        <section className="card danger-zone">
-          <h2>Xóa tài khoản</h2>
-          <p className="muted">Xóa vĩnh viễn tài khoản và video.</p>
-          <button className="btn btn-danger" onClick={() => setDeleteStep(1)}>
-            Xóa tài khoản
-          </button>
-        </section>
-      ) : null}
-
-      {deleteStep === 1 ? (
+    <section className="card danger-zone">
+      <h2>Xóa tài khoản</h2>
+      <p className="muted">Xóa vĩnh viễn tài khoản và video.</p>
+      <button className="btn btn-danger" onClick={() => setStep(1)}>
+        Xóa tài khoản
+      </button>
+      {step === 1 ? (
         <Modal
           title="Nhập mật khẩu"
-          onClose={() => setDeleteStep(0)}
+          onClose={close}
           footer={
             <>
-              <button className="btn" onClick={() => setDeleteStep(0)}>
+              <button className="btn" onClick={close}>
                 Hủy
               </button>
-              <button className="btn btn-danger" disabled={!deletePw} onClick={() => setDeleteStep(2)}>
+              <button className={`btn btn-danger ${idle(!!password)}`} onClick={() => (password ? setStep(2) : setError('Nhập mật khẩu'))}>
                 Tiếp tục
               </button>
             </>
           }
         >
-          <Field label="Mật khẩu" name="delete_password" type="password" value={deletePw} onChange={setDeletePw} autoComplete="current-password" />
+          <Field label="Mật khẩu" name="delete_password" type="password" value={password} onChange={(v) => (setPassword(v), setError(null))} error={error} autoComplete="current-password" />
         </Modal>
       ) : null}
-      {deleteStep === 2 ? (
+      {step === 2 ? (
         <Modal
           title="Xóa vĩnh viễn?"
-          onClose={() => setDeleteStep(0)}
+          onClose={close}
           footer={
             <>
-              <button className="btn" onClick={() => setDeleteStep(0)}>
+              <button className="btn" onClick={close}>
                 Hủy
               </button>
-              <button className="btn btn-danger" disabled={busy} onClick={deleteAccount}>
+              <button className="btn btn-danger" disabled={busy} onClick={() => void deleteAccount()}>
                 Xóa
               </button>
             </>
           }
         >
-          {deleteError ? <Banner kind="error">{deleteError}</Banner> : null}
+          {error ? <Banner kind="error">{error}</Banner> : null}
           <p className="muted">Không thể hoàn tác.</p>
         </Modal>
       ) : null}
-    </div>
+    </section>
   );
 }
