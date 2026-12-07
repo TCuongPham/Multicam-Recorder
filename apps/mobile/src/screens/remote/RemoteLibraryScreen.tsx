@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { formatBytes, formatDateTime, formatDuration } from '@multicam/shared';
@@ -9,9 +9,9 @@ import { listLocalClips, toUri, type LocalClipInfo } from '../../services/clips'
 import { session } from '../../services/session';
 import { kv } from '../../services/storage';
 import { clipsStore, uploadManager } from '../../services/upload';
-import { Badge, Banner, Button, Empty, Icon, IconButton, Muted, ProgressBar, Row, Segmented, SpinningIcon } from '../../ui/components';
+import { Text, Badge, Banner, Button, Empty, Icon, IconButton, Muted, ProgressBar, Row, Segmented, SpinningIcon } from '../../ui/components';
 import { VideoRow } from '../../ui/VideoRow';
-import { colors, font, radius, spacing } from '../../ui/theme';
+import { colors, elevation, font, radius, spacing, type } from '../../ui/theme';
 import type { AppStackParams } from '../../navigation/types';
 
 /** Thẻ tiến trình thu nhỏ ở đầu màn Thư viện (trạng thái UploadManager). */
@@ -189,10 +189,13 @@ export function RemoteLibraryScreen() {
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...elevation(1),
     padding: spacing.md,
     gap: spacing.sm,
     marginBottom: spacing.xs,
   },
-  cardTitle: { fontWeight: font.heading, color: colors.text, fontVariant: font.tabular },
+  cardTitle: { ...type(600), color: colors.text, fontVariant: font.tabular },
 });

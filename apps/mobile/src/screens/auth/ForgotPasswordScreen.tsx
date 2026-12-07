@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { Text } from 'react-native';
 import { Codes, VERIFY_RESEND_SECONDS, passwordSchema, splitAccount, verifyCodeSchema } from '@multicam/shared';
 import { api, errorMessage, isApiError } from '../../services/api';
 import { session } from '../../services/session';
 import { useCountdown } from '../../hooks';
-import { Banner, Button, Card, Field, Muted, Screen } from '../../ui/components';
-import { colors } from '../../ui/theme';
+import { firstIssue, validateAccount } from '../../validation';
+import { Banner, Button, Card, Field, Muted, Screen, Text } from '../../ui/components';
+import { colors, type, typo } from '../../ui/theme';
 import type { AuthScreenProps } from '../../navigation/types';
+
+type Errors = Record<string, string | undefined>;
 
 export function ForgotPasswordScreen({ navigation }: AuthScreenProps<'Forgot'>) {
   const [step, setStep] = useState<'request' | 'reset'>('request');
@@ -14,19 +16,23 @@ export function ForgotPasswordScreen({ navigation }: AuthScreenProps<'Forgot'>) 
   const [code, setCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [hint, setHint] = useState<{ masked: string; code: string } | null>(null);
-  const [errors, setErrors] = useState<Record<string, string | undefined>>({});
+  const [errors, setErrors] = useState<Errors>({});
   const [loading, setLoading] = useState(false);
   const { remaining, start } = useCountdown();
 
+  const clear = (key: string) => setErrors((e) => (e[key] || e.form ? { ...e, [key]: undefined, form: undefined } : e));
+
   async function requestCode() {
-    if (!account.trim()) {
-      setErrors({ account: 'Nhập email hoặc số điện thoại' });
+    if (loading) return;
+    const accountError = validateAccount(account);
+    if (accountError) {
+      setErrors({ account: accountError });
       return;
     }
     setErrors({});
     setLoading(true);
     try {
-      const res = await api.getVerifyCode({ ...splitAccount(account), purpose: 'forgot_password' });
+      const res = await api.getVerifyCode({ ...splitAccount(account.trim()), purpose: 'forgot_password' });
       setHint({ masked: res.masked_target, code: res.code_verify });
       start(VERIFY_RESEND_SECONDS);
       setStep('reset');
@@ -36,7 +42,10 @@ export function ForgotPasswordScreen({ navigation }: AuthScreenProps<'Forgot'>) 
         setStep('reset');
         setErrors({ form: 'Đã gửi mã trước đó' });
       } else if (isApiError(e, Codes.USER_NOT_VALIDATED)) {
-        setErrors({ account: 'Tài khoản không tồn tại' });
+        const verify = (e.data as { verify_required?: string } | null)?.verify_required === '1';
+        setErrors({ account: verify ? 'Tài khoản chưa kích hoạt' : 'Tài khoản không tồn tại' });
+      } else if (isApiError(e, 'NETWORK')) {
+        setErrors({ form: 'Không kết nối được máy chủ' });
       } else {
         setErrors({ account: errorMessage(e) });
       }
@@ -46,16 +55,17 @@ export function ForgotPasswordScreen({ navigation }: AuthScreenProps<'Forgot'>) 
   }
 
   async function reset() {
-    const next: Record<string, string> = {};
-    const c = verifyCodeSchema.safeParse(code.trim());
-    if (!c.success) next.code = c.error.issues[0]?.message ?? 'Mã gồm 6 số';
-    const p = passwordSchema.safeParse(newPassword);
-    if (!p.success) next.password = p.error.issues[0]?.message ?? 'Mật khẩu không hợp lệ';
+    if (loading) return;
+    const next: Errors = {};
+    const c = firstIssue(verifyCodeSchema.safeParse(code.trim()), 'Mã gồm 6 số');
+    if (c) next.code = c;
+    const p = firstIssue(passwordSchema.safeParse(newPassword), 'Mật khẩu không hợp lệ');
+    if (p) next.password = p;
     setErrors(next);
     if (Object.keys(next).length) return;
     setLoading(true);
     try {
-      await api.forgotPassword({ ...splitAccount(account), code_verify: code.trim(), new_password: newPassword });
+      await api.forgotPassword({ ...splitAccount(account.trim()), code_verify: code.trim(), new_password: newPassword });
       session.setNotice('Đã đặt lại mật khẩu');
       navigation.popTo('Login');
     } catch (e) {
@@ -73,35 +83,44 @@ export function ForgotPasswordScreen({ navigation }: AuthScreenProps<'Forgot'>) 
   }
 
   return (
-    <Screen>
+    <Screen ambient="auth">
       {step === 'reset' && hint ? (
         <>
-          <Muted style={{ fontSize: 14 }}>Đã gửi mã tới {hint.masked}</Muted>
+          <Muted>Đã gửi mã tới {hint.masked}</Muted>
           <Banner kind="info">
-            <Text style={{ color: colors.text }}>
-              Mã thử nghiệm: <Text style={{ fontWeight: '600', letterSpacing: 2, color: colors.accent }}>{hint.code}</Text>
+            <Text style={typo.small}>
+              Mã thử nghiệm: <Text style={{ ...type(600), letterSpacing: 2, color: colors.accent }}>{hint.code}</Text>
             </Text>
           </Banner>
         </>
       ) : null}
-      <Card>
+      <Card style={{ gap: 12 }}>
         <Field
           label="Email hoặc số điện thoại"
           value={account}
-          onChangeText={setAccount}
+          onChangeText={(v) => {
+            setAccount(v);
+            clear('account');
+          }}
           autoCapitalize="none"
           keyboardType="email-address"
           editable={step === 'request'}
           error={errors.account}
         />
         {step === 'request' ? (
-          <Button title="Gửi mã" onPress={requestCode} loading={loading} style={{ marginTop: 4 }} />
+          <>
+            {errors.form ? <Text style={[typo.small, { color: colors.danger }]}>{errors.form}</Text> : null}
+            <Button title="Gửi mã" onPress={() => void requestCode()} loading={loading} ready={!!account.trim()} style={{ marginTop: 4 }} />
+          </>
         ) : (
           <>
             <Field
               label="Mã 6 số"
               value={code}
-              onChangeText={(v) => setCode(v.replace(/\D/g, ''))}
+              onChangeText={(v) => {
+                setCode(v.replace(/\D/g, ''));
+                clear('code');
+              }}
               keyboardType="number-pad"
               maxLength={6}
               error={errors.code}
@@ -109,20 +128,29 @@ export function ForgotPasswordScreen({ navigation }: AuthScreenProps<'Forgot'>) 
             <Field
               label="Mật khẩu mới"
               value={newPassword}
-              onChangeText={setNewPassword}
+              onChangeText={(v) => {
+                setNewPassword(v);
+                clear('password');
+              }}
               secureTextEntry
               autoCapitalize="none"
               maxLength={20}
               placeholder="6–20 ký tự"
               error={errors.password}
             />
-            {errors.form ? <Text style={{ color: colors.danger }}>{errors.form}</Text> : null}
-            <Button title="Đặt lại" onPress={reset} loading={loading} style={{ marginTop: 4 }} />
+            {errors.form ? <Text style={[typo.small, { color: colors.danger }]}>{errors.form}</Text> : null}
+            <Button
+              title="Đặt lại mật khẩu"
+              onPress={() => void reset()}
+              loading={loading}
+              ready={code.length === 6 && !!newPassword}
+              style={{ marginTop: 4 }}
+            />
             <Button
               title={remaining > 0 ? `Gửi lại sau ${remaining}s` : 'Gửi lại'}
               variant="ghost"
               disabled={remaining > 0 || loading}
-              onPress={requestCode}
+              onPress={() => void requestCode()}
             />
           </>
         )}

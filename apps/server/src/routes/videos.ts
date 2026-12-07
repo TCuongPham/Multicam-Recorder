@@ -24,6 +24,7 @@ import { baseUrl, fail, parse, send } from '../lib/http';
 import { sha256, signPath, verifySignedPath } from '../lib/security';
 import { auth, requireAuth, requireController, type AuthContext } from '../middleware/auth';
 import { makeThumbnail, probeVideo, removeFiles } from '../services/media';
+import { controllerIds, notifyUsers } from '../services/push';
 
 export const videosRouter = Router();
 
@@ -299,6 +300,14 @@ videosRouter.post('/videos/uploads/:upload_id/complete', requireAuth, async (req
   await prisma.uploadChunk.deleteMany({ where: { uploadId: upload.id } });
   await fs.rm(chunkDir(upload.id), { recursive: true, force: true });
   send(res, completeResult(req, video));
+  // Báo Controller có clip mới (các clip cùng phiên gộp chung một thông báo nhờ tag).
+  const secs = Math.round(durationMs / 1000);
+  notifyUsers(await controllerIds(), {
+    title: video.sessionId ? `Phiên ${video.sessionId}: clip mới` : 'Clip mới',
+    body: `${video.cameraName} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`,
+    tag: video.sessionId ? `session:${video.sessionId}` : `video:${video.id}`,
+    url: '/library',
+  });
 });
 
 function completeResult(req: Request, v: Video) {

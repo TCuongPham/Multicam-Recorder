@@ -1,7 +1,7 @@
 import React, { type ReactNode } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
-import { CheckMark, Icon, PressableScale } from './components';
-import { colors, font, radius, spacing } from './theme';
+import { Image, StyleSheet, View } from 'react-native';
+import { Text, CheckMark, Icon, PressableScale } from './components';
+import { colors, elevation, font, radius, spacing, type } from './theme';
 
 export function VideoRow({
   thumbnail,
@@ -55,20 +55,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
     padding: spacing.sm,
+    ...elevation(1),
   },
   selected: { backgroundColor: colors.accentSoft },
   thumbBox: {
     width: 96,
     height: 54,
-    borderRadius: radius.md,
+    borderRadius: radius.lg - 2,
     backgroundColor: colors.surface2,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
   thumb: { width: '100%', height: '100%' },
-  title: { fontSize: 15, fontWeight: font.heading, color: colors.text },
-  sub: { fontSize: 12, color: colors.muted, fontVariant: font.tabular },
+  title: { fontSize: 15, lineHeight: 21, ...type(600), color: colors.text },
+  sub: { fontSize: 12, lineHeight: 17, color: colors.muted, fontVariant: font.tabular },
 });

@@ -50,8 +50,12 @@ export async function hasEnoughStorage(): Promise<boolean> {
   return free === null || free >= MIN_FREE_STORAGE;
 }
 
+/**
+ * Tên camera hiện dùng. Nguồn chính: tên thiết bị trên server (session.cameraName — cập nhật khi đăng nhập,
+ * khi đổi tên trong Cài đặt và khi vào phòng); bản lưu trên máy chỉ là dự phòng.
+ */
 export async function resolveCameraName(): Promise<string> {
-  return (await getCameraName()) || session.getState().info?.cameraName || Device.deviceName || Device.modelName || 'Camera';
+  return session.getState().info?.cameraName || (await getCameraName()) || Device.deviceName || Device.modelName || 'Camera';
 }
 
 /**

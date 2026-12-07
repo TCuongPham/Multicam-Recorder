@@ -6,9 +6,12 @@
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "scheme": "multicam",
-    "platforms": ["ios", "android"],
+    "platforms": [
+      "ios",
+      "android"
+    ],
     "newArchEnabled": true,
-    "backgroundColor": "#0E0F12",
+    "backgroundColor": "#0E1015",
     "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "vn.multicam.recorder",
@@ -20,7 +23,10 @@
           "NSAllowsLocalNetworking": true
         },
         "NSLocalNetworkUsageDescription": "Ứng dụng kết nối tới máy Controller (server) trong cùng mạng LAN.",
-        "UIBackgroundModes": ["fetch", "processing"]
+        "UIBackgroundModes": [
+          "fetch",
+          "processing"
+        ]
       }
     },
     "android": {
@@ -30,7 +36,10 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0E0F12"
       },
-      "permissions": ["android.permission.CAMERA", "android.permission.RECORD_AUDIO"]
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "plugins": [
       ["./plugins/withPodsDeploymentTarget", { "target": "15.1" }],
@@ -47,6 +56,21 @@
       "expo-secure-store",
       "expo-task-manager",
       "expo-background-task",
+      [
+        "expo-notifications",
+        {
+          "color": "#5F6CF0",
+          "defaultChannel": "default"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Ứng dụng cần truy cập ảnh để đặt ảnh đại diện.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
       [
         "expo-video",
         {

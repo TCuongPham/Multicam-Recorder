@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '@multicam/shared';
-import { IconX } from './icons';
+import { IconLock, IconX } from './icons';
 
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) return e.userMessage;
@@ -18,10 +18,16 @@ export function Field(props: {
   autoComplete?: string;
   inputMode?: 'text' | 'numeric' | 'tel' | 'email';
   maxLength?: number;
+  /** Thông tin cố định (email, số điện thoại): hiện nhưng không cho sửa. */
+  readOnly?: boolean;
+  hint?: ReactNode;
 }) {
   return (
     <label className={`field ${props.error ? 'has-error' : ''}`}>
-      <span>{props.label}</span>
+      <span className={props.readOnly ? 'lock-hint' : undefined}>
+        {props.label}
+        {props.readOnly ? <IconLock size={12} /> : null}
+      </span>
       <input
         name={props.name}
         type={props.type ?? 'text'}
@@ -30,10 +36,36 @@ export function Field(props: {
         autoComplete={props.autoComplete}
         inputMode={props.inputMode}
         maxLength={props.maxLength}
+        readOnly={props.readOnly}
+        aria-invalid={!!props.error}
         onChange={(e) => props.onChange(e.target.value)}
       />
-      {props.error ? <small className="error-text">{props.error}</small> : null}
+      {props.error ? <small className="error-text">{props.error}</small> : props.hint ? <small className="muted">{props.hint}</small> : null}
     </label>
+  );
+}
+
+/** Nút chính mờ khi chưa điền đủ (vẫn bấm được để hiện lỗi), sáng khi sẵn sàng. */
+export function idle(ready: boolean): string {
+  return ready ? '' : 'is-idle';
+}
+
+/** Ảnh đại diện; chưa có ảnh thì hiện chữ cái đầu của họ tên. */
+export function Avatar({ src, name, size = 40 }: { src?: string | null; name: string; size?: number }) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [src]);
+  const letters = name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase();
+  return (
+    <span className="avatar" style={{ ['--size' as string]: `${size}px` }}>
+      {src && !broken ? <img src={src} alt="" onError={() => setBroken(true)} /> : letters || '?'}
+    </span>
   );
 }
 

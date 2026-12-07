@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Text } from 'react-native';
 import { Codes, VERIFY_RESEND_SECONDS, verifyCodeSchema } from '@multicam/shared';
 import { api, errorMessage, isApiError } from '../../services/api';
 import { session } from '../../services/session';
 import { deviceFields, useCountdown } from '../../hooks';
-import { Banner, Button, Card, Field, Muted, Screen } from '../../ui/components';
-import { colors } from '../../ui/theme';
+import { firstIssue } from '../../validation';
+import { Banner, Button, Card, Field, Muted, Screen, Text } from '../../ui/components';
+import { colors, type, typo } from '../../ui/theme';
 import type { AuthScreenProps } from '../../navigation/types';
 
 export function VerifyScreen({ route }: AuthScreenProps<'Verify'>) {
@@ -50,9 +50,10 @@ export function VerifyScreen({ route }: AuthScreenProps<'Verify'>) {
   }, [autoSend, send]);
 
   async function onConfirm() {
+    if (loading) return;
     const parsed = verifyCodeSchema.safeParse(code.trim());
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? 'Mã gồm 6 số');
+      setError(firstIssue(parsed, 'Mã gồm 6 số'));
       return;
     }
     setError(null);
@@ -70,6 +71,8 @@ export function VerifyScreen({ route }: AuthScreenProps<'Verify'>) {
       if (isApiError(e, Codes.VERIFY_CODE_INCORRECT)) {
         setError('Sai mã');
         setCode('');
+      } else if (isApiError(e, Codes.USER_NOT_VALIDATED)) {
+        setError('Tài khoản không tồn tại');
       } else {
         setError(errorMessage(e));
       }
@@ -79,27 +82,30 @@ export function VerifyScreen({ route }: AuthScreenProps<'Verify'>) {
   }
 
   return (
-    <Screen>
-      <Muted style={{ fontSize: 14 }}>Đã gửi mã tới {hint?.masked ?? email ?? phone}</Muted>
+    <Screen ambient="auth">
+      <Muted>Đã gửi mã tới {hint?.masked ?? email ?? phone}</Muted>
       {hint ? (
         <Banner kind="info">
-          <Text style={{ color: colors.text }}>
-            Mã thử nghiệm: <Text style={{ fontWeight: '600', letterSpacing: 2, color: colors.accent }}>{hint.code}</Text>
+          <Text style={typo.small}>
+            Mã thử nghiệm: <Text style={{ ...type(600), letterSpacing: 2, color: colors.accent }}>{hint.code}</Text>
           </Text>
         </Banner>
       ) : null}
       {sendError ? <Banner kind="warning">{sendError}</Banner> : null}
-      <Card>
+      <Card style={{ gap: 12 }}>
         <Field
           label="Mã 6 số"
           value={code}
-          onChangeText={(v) => setCode(v.replace(/\D/g, ''))}
+          onChangeText={(v) => {
+            setCode(v.replace(/\D/g, ''));
+            setError(null);
+          }}
           keyboardType="number-pad"
           maxLength={6}
           placeholder="______"
           error={error}
         />
-        <Button title="Xác nhận" onPress={onConfirm} loading={loading} style={{ marginTop: 4 }} />
+        <Button title="Xác nhận" onPress={() => void onConfirm()} loading={loading} ready={code.length === 6} style={{ marginTop: 4 }} />
         <Button
           title={remaining > 0 ? `Gửi lại sau ${remaining}s` : 'Gửi lại'}
           variant="ghost"

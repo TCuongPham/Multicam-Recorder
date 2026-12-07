@@ -4,7 +4,7 @@ import { ApiError, BULK_DELETE_MAX, Codes, formatBytes, formatDateTime, formatDu
 import { groupBySession, useDownloadQueue, useVideoLibrary } from '@multicam/shared/react';
 import { IconCheck, IconDownload, IconRefresh, IconSelectAll, IconTrash, IconX } from '../components/icons';
 import { Banner, EmptyState, Modal, errorText, useConfirm, useOneShot } from '../components/ui';
-import { api, tabKv } from '../lib/platform';
+import { api, userKv } from '../lib/platform';
 import { useSession } from '../lib/session';
 
 /** Trình phát trong ứng dụng: lấy URL có chữ ký qua get_video, không cần tải về. */
@@ -89,7 +89,9 @@ export function LibraryPage() {
   const { session } = useSession();
   const isController = session?.role === 'controller';
   const queryClient = useQueryClient();
-  const lib = useVideoLibrary(api, tabKv, { sort: 'created_at_desc', pageSize: 24 });
+  // Cache theo tài khoản, còn sau khi đóng tab → mở lại khi mất mạng vẫn thấy thư viện.
+  const libraryKv = useMemo(() => userKv(session?.user.id ?? 'anon'), [session?.user.id]);
+  const lib = useVideoLibrary(api, libraryKv, { sort: 'created_at_desc', pageSize: 24 });
   const groups = useMemo(() => groupBySession(lib.videos), [lib.videos]);
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());

@@ -21,6 +21,7 @@ import { env } from '../env';
 import { newId, newInviteCode, newSessionCode } from '../lib/ids';
 import { fail, iso, parse, send } from '../lib/http';
 import { auth, requireAuth, requireController } from '../middleware/auth';
+import { notifyDevices, notifyUsers } from '../services/push';
 import { forgetMembership, notifyRoomChanged, pushCommand } from '../services/realtime';
 import {
   activeMembers,
@@ -180,6 +181,7 @@ roomsRouter.post('/rooms/join', async (req, res) => {
     });
     notifyRoomChanged(room.ownerId, room.id, room.revision + 1);
     forgetMembership(device.id);
+    notifyUsers([room.ownerId], { title: 'Máy mới vào phòng', body: body.camera_name, tag: `room:${room.id}:join`, url: '/room' });
     member = { ...created, room };
   }
   const members = await activeMembers(room.id);
@@ -223,6 +225,7 @@ roomsRouter.delete('/rooms/:room_id/members/:member_id', requireController, asyn
   if (recording) await queueCommand({ roomId: room.id, deviceIds: [member.deviceId], type: 'stop_record', payload: { reason: 'kicked' } });
   await queueCommand({ roomId: room.id, deviceIds: [member.deviceId], type: 'leave_room', payload: { reason: 'kicked' } });
   const left = await markMemberLeft(member.id, 'kicked');
+  notifyDevices([member.deviceId], { title: 'Đã rời phòng', body: `Bạn đã bị loại khỏi ${room.name}`, tag: `room:${room.id}`, url: '/camera' });
   send(res, { member_id: member.id, removed_at: iso(left?.leftAt ?? new Date()), session_stopped: recording ? 1 : 0 });
 });
 
@@ -247,6 +250,10 @@ roomsRouter.delete('/rooms/:room_id', requireController, async (req, res) => {
     send(res, { closed_at: new Date().toISOString(), session_stopped: 1 });
     return;
   }
+  notifyDevices(
+    (await activeMembers(room.id)).map((m) => m.deviceId),
+    { title: 'Phòng đã đóng', body: room.name, tag: `room:${room.id}`, url: '/camera' },
+  );
   if (room.status === 'recording') {
     const members = await activeMembers(room.id);
     await queueCommand({ roomId: room.id, deviceIds: members.map((m) => m.deviceId), type: 'stop_record', payload: { reason: 'room_closed' } });
@@ -401,6 +408,10 @@ roomsRouter.post('/rooms/:room_id/recording/start', requireController, async (re
       payload: { session_id: session.id, resolution: body.config.resolution, fps: body.config.fps, max_duration: body.config.max_duration },
     });
     await bumpRevision(room.id);
+    notifyDevices(
+      online.map((m) => m.deviceId),
+      { title: 'Đang quay', body: `${room.name} · phiên ${session.id}`, tag: `room:${room.id}`, url: '/camera' },
+    );
     return { session_id: session.id, started_at: session.startedAt.toISOString(), command_id: commandId, targets: online.map((m) => m.id), rejected };
   });
   send(res, data, duplicate ? Codes.ACTION_DONE_PREVIOUSLY : Codes.OK);

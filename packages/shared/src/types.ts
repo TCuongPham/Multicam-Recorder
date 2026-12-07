@@ -18,6 +18,8 @@ export interface UserInfo {
   last_name: string;
   email: string | null;
   phone: string | null;
+  /** Mở rộng: đường dẫn ảnh đại diện (tương đối với máy chủ, vd. /avatars/u_x-abc.jpg), null nếu chưa có. */
+  avatar_url?: string | null;
 }
 
 export interface SignupResult {

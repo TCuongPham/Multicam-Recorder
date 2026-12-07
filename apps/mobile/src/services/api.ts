@@ -44,6 +44,7 @@ export const api = new ApiClient({
 /** Thông báo lỗi thân thiện cho người dùng. */
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) {
+    if (e.code === 'NETWORK') return 'Không kết nối được máy chủ';
     if (e.code === Codes.PARAM_VALUE_INVALID && e.field === 'password') return 'Sai mật khẩu';
     if (e.code === Codes.PARAM_VALUE_INVALID && e.field === 'old_password') return 'Sai mật khẩu';
     return e.userMessage;

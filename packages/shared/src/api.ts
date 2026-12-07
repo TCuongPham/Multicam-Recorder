@@ -13,6 +13,8 @@ import type {
   StartRecordingInput,
   StopRecordingInput,
   SwitchCameraInput,
+  UpdateProfileInput,
+  PushSubscribeInput,
   RecordingConfigInput,
   SyncDeviceInput,
 } from './schemas';
@@ -37,6 +39,7 @@ import type {
   StartRecordingResult,
   StopRecordingResult,
   SwitchCameraResult,
+  UserInfo,
   RoomConfig,
   SyncDeviceResult,
   SyncRoomResult,
@@ -150,7 +153,11 @@ export class ApiClient {
     return res;
   }
 
-  private async raw<T>(method: string, path: string, init: { body?: unknown; rawBody?: BodyInit; headers?: Record<string, string>; token?: string | null }): Promise<ApiEnvelope<T>> {
+  private async raw<T>(
+    method: string,
+    path: string,
+    init: { body?: unknown; rawBody?: BodyInit; headers?: Record<string, string>; token?: string | null; timeoutMs?: number },
+  ): Promise<ApiEnvelope<T>> {
     const headers: Record<string, string> = { Accept: 'application/json', ...init.headers };
     if (init.token) headers.Authorization = `Bearer ${init.token}`;
     let body: BodyInit | undefined = init.rawBody;
@@ -159,10 +166,14 @@ export class ApiClient {
       body = JSON.stringify(init.body);
     }
     let response: Response;
+    const ctrl = init.timeoutMs ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), init.timeoutMs) : null;
     try {
-      response = await this.fetchImpl(this.url(path), { method, headers, body });
+      response = await this.fetchImpl(this.url(path), { method, headers, body, signal: ctrl?.signal });
     } catch (e) {
       throw new ApiError('NETWORK', (e as Error)?.message || 'Network error');
+    } finally {
+      if (timer) clearTimeout(timer);
     }
     let json: ApiEnvelope<T>;
     try {
@@ -232,13 +243,40 @@ export class ApiClient {
     }
     return data;
   };
-  logout = async (device_id?: string) => {
+  /**
+   * Đăng xuất được cả khi mất mạng: xóa phiên trên máy NGAY, rồi mới báo server (chờ tối đa 4 giây).
+   * Trả về refresh token chưa thu hồi được để client lưu lại và gửi bù khi có mạng (flushPendingLogouts).
+   */
+  logout = async (): Promise<{ pendingRefreshToken: string | null }> => {
+    const tokens = await this.opts.tokens.get();
+    await this.opts.tokens.set(null);
+    if (!tokens?.refresh_token) return { pendingRefreshToken: null };
+    const ok = await this.revokeRefreshToken(tokens.refresh_token);
+    return { pendingRefreshToken: ok ? null : tokens.refresh_token };
+  };
+  /** Thu hồi phiên bằng refresh token (không cần access token còn hạn). true = server đã nhận. */
+  revokeRefreshToken = async (refresh_token: string): Promise<boolean> => {
     try {
-      await this.data('POST', '/auth/logout', { body: { device_id } });
-    } finally {
-      await this.opts.tokens.set(null);
+      const res = await this.raw('POST', '/auth/logout/token', { body: { refresh_token }, timeoutMs: 4000 });
+      return res.code === Codes.OK;
+    } catch {
+      return false;
     }
   };
+
+  // ---------- Mở rộng: hồ sơ, thiết bị, thông báo ----------
+  getMe = () => this.data<UserInfo>('GET', '/users/me');
+  updateProfile = (body: UpdateProfileInput) => this.data<UserInfo>('PUT', '/users/me', { body });
+  /** Ảnh JPEG/PNG/WebP (đã thu nhỏ). App di động có thể gửi bằng uploader native tới cùng endpoint. */
+  uploadAvatar = (image: BodyInit, contentType: string) =>
+    this.authed<UserInfo>((token) => this.raw<UserInfo>('PUT', '/users/me/avatar', { rawBody: image, token, headers: { 'Content-Type': contentType } })).then(
+      (r) => r.data,
+    );
+  removeAvatar = () => this.data<UserInfo>('DELETE', '/users/me/avatar');
+  renameDevice = (deviceId: string, camera_name: string) => this.data<{ camera_name: string }>('PUT', `/devices/${deviceId}`, { body: { camera_name } });
+  getPushKey = () => this.data<{ public_key: string | null }>('GET', '/push/key');
+  pushSubscribe = (body: PushSubscribeInput) => this.data<{ id: string }>('POST', '/push/subscribe', { body });
+  pushUnsubscribe = (endpoint: string) => this.data<Record<string, never>>('POST', '/push/unsubscribe', { body: { endpoint } });
   deleteAccount = async (password: string) => {
     const data = await this.data<DeleteAccountResult>('DELETE', '/users/me', { body: { password, confirm: true } });
     await this.opts.tokens.set(null);

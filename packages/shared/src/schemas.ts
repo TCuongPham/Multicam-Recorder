@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BULK_DELETE_MAX } from './constants';
+import { BULK_DELETE_MAX, MAX_RECORDING_SECONDS } from './constants';
 
 // Dùng chung giữa server (validate request) và client (validate form trước khi gọi API).
 
@@ -128,7 +128,7 @@ export const recordingConfigSchema = z.object({
     .regex(/^\d{3,4}x\d{3,4}$/)
     .default('1920x1080'),
   fps: z.number().int().min(15).max(60).default(30),
-  max_duration: z.number().int().min(0).max(4 * 3600).default(0), // giây, 0 = không giới hạn
+  max_duration: z.number().int().min(0).max(MAX_RECORDING_SECONDS).default(0), // giây, 0 = không giới hạn
 });
 
 export const startRecordingSchema = z.object({
@@ -148,6 +148,28 @@ export const switchCameraSchema = z.object({
   facing: z.enum(['front', 'back', 'toggle']).default('toggle'),
   client_command_id: uuidSchema,
 });
+
+// ---------- Mở rộng: hồ sơ, thiết bị, thông báo ----------
+/** Chỉ đổi được họ tên; email / số điện thoại là tài khoản đăng nhập nên cố định. */
+export const updateProfileSchema = z.object({
+  first_name: z.string().trim().min(1, 'Nhập tên').max(50, 'Tối đa 50 ký tự'),
+  last_name: z.string().trim().min(1, 'Nhập họ').max(50, 'Tối đa 50 ký tự'),
+});
+
+export const cameraNameSchema = z.string().trim().min(1, 'Nhập tên camera').max(40, 'Tối đa 40 ký tự');
+export const updateDeviceSchema = z.object({ camera_name: cameraNameSchema });
+
+export const logoutTokenSchema = z.object({ refresh_token: z.string().min(10) });
+
+export const pushSubscribeSchema = z.object({
+  kind: z.enum(['web', 'expo']),
+  endpoint: z.string().min(10).max(2000),
+  keys: z.object({ p256dh: z.string().min(10), auth: z.string().min(4) }).optional(),
+});
+export const pushUnsubscribeSchema = z.object({ endpoint: z.string().min(10).max(2000) });
+
+/** Ảnh đại diện tối đa 2 MB (client thu nhỏ trước khi gửi). */
+export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 
 // ---------- D. Upload ----------
 export const uploadMetadataSchema = z.object({
@@ -194,6 +216,8 @@ export type RecordingConfig = z.infer<typeof recordingConfigSchema>;
 export type StartRecordingInput = z.input<typeof startRecordingSchema>;
 export type StopRecordingInput = z.input<typeof stopRecordingSchema>;
 export type SwitchCameraInput = z.input<typeof switchCameraSchema>;
+export type UpdateProfileInput = z.input<typeof updateProfileSchema>;
+export type PushSubscribeInput = z.input<typeof pushSubscribeSchema>;
 export type RecordingConfigInput = z.input<typeof recordingConfigSchema>;
 export type UploadMetadata = z.infer<typeof uploadMetadataSchema>;
 export type InitUploadInput = z.infer<typeof initUploadSchema>;

@@ -22,4 +22,5 @@ export const env = {
 export const dirs = {
   uploads: path.join(env.storageDir, 'uploads'),
   videos: path.join(env.storageDir, 'videos'),
+  avatars: path.join(env.storageDir, 'avatars'),
 };

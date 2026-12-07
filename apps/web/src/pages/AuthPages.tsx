@@ -4,13 +4,14 @@ import {
   ApiError,
   Codes,
   VERIFY_RESEND_SECONDS,
+  accountInputError,
   fieldErrors,
   forgotPasswordSchema,
   signupSchema,
   splitAccount,
 } from '@multicam/shared';
 import { Logo } from '../components/icons';
-import { Banner, Field, errorText, useCountdown } from '../components/ui';
+import { Banner, Field, errorText, idle, useCountdown } from '../components/ui';
 import { api, deviceInfo } from '../lib/platform';
 import { useSession } from '../lib/session';
 
@@ -19,8 +20,10 @@ function AuthShell({ title, subtitle, children }: { title: string; subtitle?: st
     <div className="auth-shell">
       <div className="auth-card">
         <div className="brand">
-          <Logo />
-          Multi-Cam Recorder
+          <span className="logo-badge">
+            <Logo size={22} />
+          </span>
+          Multi-Cam
         </div>
         <h1>{title}</h1>
         {subtitle ? <p className="muted">{subtitle}</p> : null}
@@ -41,11 +44,21 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const ready = !!account.trim() && !!password;
+  const edit = (k: 'account' | 'password', set: (v: string) => void) => (v: string) => {
+    set(v);
+    setError(null);
+    if (errors[k]) setErrors(({ [k]: _drop, ...rest }) => rest);
+  };
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    // Kiểm tra dữ liệu sai ngay trên máy, không gửi request vô ích.
     const errs: Record<string, string> = {};
-    if (!account.trim()) errs.account = 'Nhập email hoặc số điện thoại';
+    const accErr = accountInputError(account);
+    if (accErr) errs.account = accErr;
     if (!password) errs.password = 'Nhập mật khẩu';
+    else if (password.length > 20) errs.password = 'Mật khẩu tối đa 20 ký tự';
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setBusy(true);
@@ -62,6 +75,9 @@ export function LoginPage() {
       if (err instanceof ApiError && err.field === 'password') setErrors({ password: 'Sai mật khẩu' });
       else if (err instanceof ApiError && err.code === Codes.USER_NOT_VALIDATED) setErrors({ account: 'Tài khoản không tồn tại' });
       else if (err instanceof ApiError && err.code === Codes.NOT_ACCESS) setError('Tài khoản đã bị khóa');
+      else if (err instanceof ApiError && (err.code === Codes.PARAM_VALUE_INVALID || err.code === Codes.PARAM_TYPE_INVALID || err.code === Codes.PARAM_NOT_ENOUGH))
+        setErrors({ account: 'Email hoặc số điện thoại không hợp lệ' });
+      else if (err instanceof ApiError && err.code === 'NETWORK') setError('Không kết nối được máy chủ');
       else setError(errorText(err));
     } finally {
       setBusy(false);
@@ -74,9 +90,9 @@ export function LoginPage() {
       {notice ? <Banner kind="info">{notice}</Banner> : null}
       {error ? <Banner kind="error">{error}</Banner> : null}
       <form onSubmit={submit} className="form">
-        <Field label="Email hoặc số điện thoại" name="account" value={account} onChange={setAccount} error={errors.account} autoComplete="username" />
-        <Field label="Mật khẩu" name="password" type="password" value={password} onChange={setPassword} error={errors.password} autoComplete="current-password" />
-        <button className="btn btn-primary btn-block" disabled={busy}>
+        <Field label="Email hoặc số điện thoại" name="account" value={account} onChange={edit('account', setAccount)} error={errors.account} autoComplete="username" />
+        <Field label="Mật khẩu" name="password" type="password" value={password} onChange={edit('password', setPassword)} error={errors.password} autoComplete="current-password" maxLength={20} />
+        <button className={`btn btn-primary btn-block ${idle(ready)}`} disabled={busy}>
           {busy ? 'Đang đăng nhập…' : 'Đăng nhập'}
         </button>
       </form>
@@ -95,7 +111,11 @@ export function SignupPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const set = (k: keyof typeof form) => (v: string) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    if (errors[k]) setErrors(({ [k]: _drop, ...rest }) => rest);
+  };
+  const ready = Object.values(form).every((v) => v.trim());
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -130,7 +150,7 @@ export function SignupPage() {
         <Field label="Email" name="email" type="email" value={form.email} onChange={set('email')} error={errors.email} autoComplete="email" />
         <Field label="Số điện thoại" name="phone" inputMode="tel" value={form.phone} onChange={set('phone')} error={errors.phone} placeholder="0912345678" autoComplete="tel" maxLength={10} />
         <Field label="Mật khẩu" placeholder="6–20 ký tự" name="password" type="password" value={form.password} onChange={set('password')} error={errors.password} autoComplete="new-password" maxLength={20} />
-        <button className="btn btn-primary btn-block" disabled={busy}>
+        <button className={`btn btn-primary btn-block ${idle(ready)}`} disabled={busy}>
           {busy ? 'Đang tạo…' : 'Tạo tài khoản'}
         </button>
       </form>
@@ -202,7 +222,7 @@ export function VerifyPage() {
       {error ? <Banner kind="error">{error}</Banner> : null}
       <form onSubmit={submit} className="form">
         <Field label="Mã 6 số" name="code" inputMode="numeric" value={code} onChange={(v) => setCode(v.replace(/\D/g, ''))} maxLength={6} autoComplete="one-time-code" />
-        <button className="btn btn-primary btn-block" disabled={busy}>
+        <button className={`btn btn-primary btn-block ${idle(code.length === 6)}`} disabled={busy}>
           Xác nhận
         </button>
         <button type="button" className="btn btn-block" disabled={left > 0} onClick={send}>
@@ -228,8 +248,9 @@ export function ForgotPage() {
 
   const requestCode = async (e?: FormEvent) => {
     e?.preventDefault();
-    if (!account.trim()) {
-      setErrors({ account: 'Nhập email hoặc số điện thoại' });
+    const accErr = accountInputError(account);
+    if (accErr) {
+      setErrors({ account: accErr });
       return;
     }
     setErrors({});
@@ -277,8 +298,17 @@ export function ForgotPage() {
       {error ? <Banner kind="error">{error}</Banner> : null}
       {step === 1 ? (
         <form onSubmit={requestCode} className="form">
-          <Field label="Email hoặc số điện thoại" name="account" value={account} onChange={setAccount} error={errors.account} />
-          <button className="btn btn-primary btn-block" disabled={busy}>
+          <Field
+            label="Email hoặc số điện thoại"
+            name="account"
+            value={account}
+            onChange={(v) => {
+              setAccount(v);
+              setErrors({});
+            }}
+            error={errors.account}
+          />
+          <button className={`btn btn-primary btn-block ${idle(!!account.trim())}`} disabled={busy}>
             Gửi mã
           </button>
         </form>
@@ -286,7 +316,7 @@ export function ForgotPage() {
         <form onSubmit={reset} className="form">
           <Field label="Mã 6 số" name="code" inputMode="numeric" value={code} onChange={(v) => setCode(v.replace(/\D/g, ''))} error={errors.code_verify} maxLength={6} />
           <Field label="Mật khẩu mới" name="password" type="password" value={password} onChange={setPassword} error={errors.new_password} autoComplete="new-password" maxLength={20} />
-          <button className="btn btn-primary btn-block" disabled={busy}>
+          <button className={`btn btn-primary btn-block ${idle(code.length === 6 && password.length >= 6)}`} disabled={busy}>
             Đặt lại
           </button>
           <button type="button" className="btn btn-block" disabled={left > 0 || busy} onClick={() => void requestCode()}>

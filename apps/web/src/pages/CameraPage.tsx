@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, Codes, MIN_FREE_STORAGE, formatBytes, formatDuration, inviteCodeSchema } from '@multicam/shared';
 import { useNow, useStore } from '@multicam/shared/react';
 import { IconFlip } from '../components/icons';
-import { Banner, errorText, useConfirm, useOneShot } from '../components/ui';
+import { Banner, errorText, idle, useConfirm, useOneShot } from '../components/ui';
 import { UploadMiniCard } from '../components/UploadMiniCard';
 import { api } from '../lib/platform';
 import { storageFree, type RemoteRuntime } from '../lib/remoteRuntime';
@@ -17,7 +17,7 @@ export function CameraPage() {
 }
 
 function CameraView({ runtime }: { runtime: RemoteRuntime }) {
-  const { session } = useSession();
+  const { session, updateSession } = useSession();
   const agent = useStore(runtime.agent);
   const rec = useStore(runtime.recorder);
   const now = useNow(500);
@@ -73,6 +73,8 @@ function CameraView({ runtime }: { runtime: RemoteRuntime }) {
         } else throw err;
       }
       runtime.agent.markJoinedRoom(res.room_id, res.room_name, res.member_id);
+      // Server đã đặt tên camera của thiết bị theo tên lúc vào phòng → Cài đặt hiện cùng tên.
+      updateSession({ cameraName: cameraName.trim() });
       setCode('');
     } catch (err) {
       if (err instanceof ApiError && err.code === Codes.INVITE_NOT_FOUND) {
@@ -191,7 +193,7 @@ function CameraView({ runtime }: { runtime: RemoteRuntime }) {
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
             <span>Cho phép điều khiển quay</span>
           </label>
-          <button className="btn btn-primary" disabled={busy}>
+          <button className={`btn btn-primary ${idle(code.length === 6 && consent && !!cameraName.trim())}`} disabled={busy}>
             Tham gia
           </button>
         </form>

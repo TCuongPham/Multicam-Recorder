@@ -1,6 +1,9 @@
 import { AppState, type AppStateStatus } from 'react-native';
-import { Emitter, connectRealtime, type RealtimeConnection } from '@multicam/shared';
+import { Emitter, connectRealtime, logoutEverywhereSafe, type RealtimeConnection } from '@multicam/shared';
 import { api } from './api';
+import { isOnline } from './network';
+import { unsubscribePushForLogout } from './push';
+import { kv } from './storage';
 import { registerBackgroundUpload, unregisterBackgroundUpload } from './background';
 import { previewStore } from './previews';
 import { remoteAgent } from './remote';
@@ -109,14 +112,43 @@ export async function leaveCurrentRoom(): Promise<void> {
   }
 }
 
-/** Đăng xuất: nếu đang ở trong phòng thì leave_room trước, sau đó logout và xóa token. */
+/** Chờ tối đa `ms` rồi bỏ qua (tác vụ vẫn chạy tiếp ở nền, lỗi bị nuốt). */
+function capped(task: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const t = setTimeout(resolve, ms);
+    task.then(
+      () => {
+        clearTimeout(t);
+        resolve();
+      },
+      () => {
+        clearTimeout(t);
+        resolve();
+      },
+    );
+  });
+}
+
+/**
+ * Đăng xuất: LUÔN thành công trên máy và nhanh (kể cả mất mạng / máy chủ không phản hồi).
+ * 1) Có mạng: rời phòng + hủy đăng ký thông báo (cố gắng, tối đa ~2 giây, cần access token nên làm trước).
+ * 2) Xóa token ngay; refresh token chưa thu hồi được thì xếp hàng gửi bù (flushPendingLogouts).
+ * 3) Xóa phiên + cache của tài khoản → về màn Đăng nhập.
+ */
 export async function signOut(): Promise<void> {
   const info = session.getState().info;
   try {
-    if (info?.role === 'remote') await leaveCurrentRoom().catch(() => undefined);
-    await api.logout(info?.deviceId ?? undefined);
+    if (isOnline()) {
+      const tasks: Promise<unknown>[] = [unsubscribePushForLogout()];
+      if (info?.role === 'remote') tasks.push(leaveCurrentRoom());
+      await capped(Promise.allSettled(tasks), 2000);
+    } else if (info?.role === 'remote' && remoteAgent.getState().recordingState === 'recording') {
+      await capped(remoteAgent.stopRecording(), 2000); // giữ clip đang quay
+    }
+    // logout() xóa token ngay rồi mới báo server (≤ 4 giây) — không chờ quá 1.5 giây.
+    await capped(logoutEverywhereSafe(api, kv), 1500);
   } catch {
-    // Mất mạng vẫn xóa phiên cục bộ.
+    // Không để lỗi nào chặn việc xóa phiên trên máy.
   } finally {
     await session.clear(null);
   }
