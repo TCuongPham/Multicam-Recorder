@@ -9,8 +9,10 @@
     "platforms": ["ios", "android"],
     "newArchEnabled": true,
     "backgroundColor": "#0E0F12",
+    "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "vn.multicam.recorder",
+      "appleTeamId": "6PP9N83TZB",
       "supportsTablet": true,
       "infoPlist": {
         "NSAppTransportSecurity": {
@@ -24,10 +26,24 @@
     "android": {
       "package": "vn.multicam.recorder",
       "edgeToEdgeEnabled": true,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0E0F12"
+      },
       "permissions": ["android.permission.CAMERA", "android.permission.RECORD_AUDIO"]
     },
     "plugins": [
+      ["./plugins/withPodsDeploymentTarget", { "target": "15.1" }],
       "expo-dev-client",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#0E0F12"
+        }
+      ],
       "expo-secure-store",
       "expo-task-manager",
       "expo-background-task",
