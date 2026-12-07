@@ -43,6 +43,7 @@
     },
     "plugins": [
       ["./plugins/withPodsDeploymentTarget", { "target": "15.1" }],
+      "./plugins/withFreeSigning",
       "expo-dev-client",
       [
         "expo-splash-screen",
