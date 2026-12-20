@@ -1,6 +1,6 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
-import { MAX_PREVIEW_BYTES, type ClientToServerEvents, type PendingCommand, type ServerToClientEvents } from '@multicam/shared';
+import { MAX_PREVIEW_BYTES, type ClientToServerEvents, type NotifyMessage, type PendingCommand, type ServerToClientEvents } from '@multicam/shared';
 import { prisma } from '../db';
 import { resolveToken } from '../middleware/auth';
 
@@ -11,6 +11,8 @@ interface MembershipInfo {
   memberId: string;
   ownerId: string;
 }
+/** socket.id → thiết bị + app có đang hiện trên màn hình không (app di động tự báo qua 'app_state'). */
+const appSockets = new Map<string, { deviceId: string; active: boolean }>();
 const membershipCache = new Map<string, { at: number; info: MembershipInfo | null }>();
 
 /** Phòng đang tham gia của một thiết bị (cache 5 giây để không truy vấn CSDL cho từng khung hình). */
@@ -43,6 +45,11 @@ export function attachRealtime(servers: HttpServer[]) {
     const auth = socket.data.auth as { userId: string; deviceId: string | null; role: string };
     void socket.join(`user:${auth.userId}`);
     if (auth.deviceId) void socket.join(`device:${auth.deviceId}`);
+
+    socket.on('app_state', (active) => {
+      if (auth.deviceId) appSockets.set(socket.id, { deviceId: auth.deviceId, active: active === true });
+    });
+    socket.on('disconnect', () => appSockets.delete(socket.id));
 
     // Máy Remote gửi khung hình xem trước → chuyển tiếp cho Controller chủ phòng (không lưu lại).
     let lastFrameAt = 0;
@@ -80,4 +87,21 @@ export function notifyRoomChanged(ownerId: string, roomId: string, revision: num
 
 export function notifySessionRevoked(userId: string) {
   io?.to(`user:${userId}`).emit('session_revoked');
+}
+
+/** Gửi thông báo qua socket (app đang chạy tự hiện thông báo cục bộ, kể cả khi mạng LAN không có Internet). */
+export function emitNotify(target: { userIds?: string[]; deviceIds?: string[]; exceptDeviceId?: string | null }, msg: NotifyMessage) {
+  if (!io) return;
+  const rooms = [...(target.userIds ?? []).map((id) => `user:${id}`), ...(target.deviceIds ?? []).map((id) => `device:${id}`)];
+  if (!rooms.length) return;
+  let op = io.to(rooms);
+  if (target.exceptDeviceId) op = op.except(`device:${target.exceptDeviceId}`);
+  op.emit('notify', msg);
+}
+
+/** App trên thiết bị này đang mở trên màn hình (đã tự hiện thông báo cục bộ) → không cần Expo Push. */
+export function isAppActive(deviceId: string | null): boolean {
+  if (!deviceId) return false;
+  for (const s of appSockets.values()) if (s.deviceId === deviceId && s.active) return true;
+  return false;
 }

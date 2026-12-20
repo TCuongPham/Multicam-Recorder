@@ -2,7 +2,7 @@ import { AppState, type AppStateStatus } from 'react-native';
 import { Emitter, connectRealtime, logoutEverywhereSafe, type RealtimeConnection } from '@multicam/shared';
 import { api } from './api';
 import { isOnline } from './network';
-import { unsubscribePushForLogout } from './push';
+import { showLocalNotification, unsubscribePushForLogout } from './push';
 import { kv } from './storage';
 import { registerBackgroundUpload, unregisterBackgroundUpload } from './background';
 import { previewStore } from './previews';
@@ -52,6 +52,8 @@ function applySession(s: SessionState) {
       getToken: () => api.getAccessToken(),
       onCommand: (cmd) => remoteAgent.handlePushedCommand(cmd),
       onSessionRevoked: () => void session.clear('Phiên đã hết hạn'),
+      onNotify: (msg) => void showLocalNotification(msg),
+      appActive: () => AppState.currentState === 'active',
     });
     uploadManager.kick({ force: true });
     void registerBackgroundUpload();
@@ -62,6 +64,8 @@ function applySession(s: SessionState) {
       onRoomChanged: (p) => roomChanged.emit(p),
       onPreview: (frame) => previewStore.push(frame),
       onSessionRevoked: () => void session.clear('Phiên đã hết hạn'),
+      onNotify: (msg) => void showLocalNotification(msg),
+      appActive: () => AppState.currentState === 'active',
     });
   }
 }
@@ -77,6 +81,7 @@ export function startRuntime() {
   let last: AppStateStatus = AppState.currentState;
   AppState.addEventListener('change', (next) => {
     const info = session.getState().info;
+    if ((next === 'active') !== (last === 'active')) realtime?.setAppActive(next === 'active');
     if (next === 'active' && last !== 'active') {
       if (info?.role === 'remote') {
         remoteAgent.resume();

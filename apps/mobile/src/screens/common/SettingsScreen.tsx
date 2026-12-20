@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Switch, View } from 'react-native';
+import { ActivityIndicator, Alert, Switch, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type * as ImagePickerModule from 'expo-image-picker';
+import * as Device from 'expo-device';
 import { cameraNameSchema, fieldErrors, updateProfileSchema } from '@multicam/shared';
 import { useStore } from '@multicam/shared/react';
 import { errorMessage } from '../../services/api';
@@ -14,6 +15,7 @@ import { resolveCameraName } from '../../services/recorder';
 import { renameCamera } from '../../services/device';
 import { AvatarTooLargeError, refreshMe, removeAvatar, saveProfile, uploadAvatar } from '../../services/profile';
 import { disablePush, enablePush, isPushEnabled } from '../../services/push';
+import { setThemePref, themeStore } from '../../services/theme';
 import { firstIssue } from '../../validation';
 import {
   Avatar,
@@ -29,10 +31,11 @@ import {
   Row,
   Screen,
   SectionTitle,
+  Segmented,
   Text,
   type IconName,
 } from '../../ui/components';
-import { colors, radius, spacing, type, typo } from '../../ui/theme';
+import { colors, radius, spacing, type, typo, themedStyles } from '../../ui/theme';
 import type { AppStackParams } from '../../navigation/types';
 
 function InfoRow({ label, value }: { label: string; value: string | null | undefined }) {
@@ -222,10 +225,13 @@ export function SettingsScreen() {
     }
   }
 
+  const theme = useStore(themeStore);
+
   // ----- Thông báo -----
   const [pushOn, setPushOn] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
+  const [pushNote, setPushNote] = useState<string | null>(null);
 
   useEffect(() => {
     void isPushEnabled().then(setPushOn);
@@ -234,12 +240,15 @@ export function SettingsScreen() {
   async function togglePush(next: boolean) {
     setPushBusy(true);
     setPushMessage(null);
+    setPushNote(null);
     setPushOn(next);
     const r = next ? await enablePush() : await disablePush();
     setPushBusy(false);
     if (!r.ok) {
       setPushOn(!next);
       setPushMessage(r.message);
+    } else if ((r as { note?: string }).note) {
+      setPushNote((r as { note?: string }).note ?? null);
     }
   }
 
@@ -343,6 +352,23 @@ export function SettingsScreen() {
         </Card>
       ) : null}
 
+      {/* ----- Giao diện ----- */}
+      <Card style={{ gap: spacing.sm }}>
+        <Row style={{ gap: spacing.md }}>
+          <Icon name="moon" size={20} color={colors.text} />
+          <Text style={[styles.actionText, { flex: 1 }]}>Giao diện</Text>
+        </Row>
+        <Segmented
+          items={[
+            ['system', 'Theo hệ thống'],
+            ['light', 'Sáng'],
+            ['dark', 'Tối'],
+          ] as const}
+          value={theme.pref}
+          onChange={(v) => void setThemePref(v)}
+        />
+      </Card>
+
       {/* ----- Thông báo ----- */}
       <Card style={{ gap: 6 }}>
         <Row style={{ gap: spacing.md }}>
@@ -360,6 +386,17 @@ export function SettingsScreen() {
           />
         </Row>
         {pushMessage ? <Text style={[typo.caption, { color: colors.warning }]}>{pushMessage}</Text> : null}
+        {pushNote && pushOn ? <Text style={[typo.caption, { color: colors.muted }]}>{pushNote}</Text> : null}
+        {info?.user ? (
+          <Text style={[typo.caption, { color: colors.muted }]}>
+            Tài khoản{' '}
+            <Text style={[typo.caption, { color: colors.text, ...type(600) }]}>
+              {info.user.email || info.user.phone || `${info.user.last_name} ${info.user.first_name}`}
+            </Text>{' '}
+            ({info.role === 'controller' ? 'Controller' : 'Remote'}) -{' '}
+            <Text style={[typo.caption, { color: colors.text, ...type(600) }]}>{Device.deviceName || Device.modelName || 'máy này'}</Text>
+          </Text>
+        ) : null}
       </Card>
 
       <Card style={{ gap: 6 }}>
@@ -385,7 +422,7 @@ export function SettingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   avatarBadge: {
     position: 'absolute',
@@ -409,4 +446,4 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
   },
   actionText: { ...type(500), fontSize: 15, lineHeight: 21, color: colors.text },
-});
+}));

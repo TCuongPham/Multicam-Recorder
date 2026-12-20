@@ -1,4 +1,5 @@
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
+import type { NotifyMessage } from '@multicam/shared';
 import Constants from 'expo-constants';
 import type * as NotificationsModule from 'expo-notifications';
 import { api, errorMessage } from './api';
@@ -80,12 +81,14 @@ async function getToken(n: Notifications, projectId: string): Promise<string | n
   }
 }
 
-/** Bật thông báo: xin quyền → lấy Expo push token → đăng ký với server → lưu. */
-export async function enablePush(): Promise<PushResult> {
+/**
+ * Bật thông báo: xin quyền → bật thông báo cục bộ (qua socket, chạy được cả Android lẫn iOS, không cần Internet).
+ * Có cấu hình EAS thì đăng ký thêm Expo Push để nhận cả khi app đã tắt; lỗi phần này không chặn việc bật.
+ * `note`: lý do chỉ có thông báo khi app đang chạy.
+ */
+export async function enablePush(): Promise<PushResult & { note?: string }> {
   const n = N();
   if (!n) return fail('Cần cập nhật ứng dụng');
-  const projectId = getProjectId();
-  if (!projectId) return fail('Chưa cấu hình EAS');
   try {
     let perm = await n.getPermissionsAsync();
     if (!perm.granted) perm = await n.requestPermissionsAsync();
@@ -93,16 +96,20 @@ export async function enablePush(): Promise<PushResult> {
   } catch {
     return fail('Chưa cấp quyền thông báo');
   }
-  const token = await getToken(n, projectId);
-  if (!token) return fail('Không lấy được mã thông báo');
-  try {
-    await api.pushSubscribe({ kind: 'expo', endpoint: token });
-  } catch (e) {
-    return fail(errorMessage(e));
-  }
-  await kv.set(TOKEN_KEY, token);
   await kv.set(ENABLED_KEY, '1');
   enabledCache = true;
+
+  const localOnly = 'Chỉ nhận thông báo khi ứng dụng đang chạy';
+  const projectId = getProjectId();
+  if (!projectId) return { ok: true, note: localOnly };
+  const token = await getToken(n, projectId);
+  if (!token) return { ok: true, note: localOnly };
+  try {
+    await api.pushSubscribe({ kind: 'expo', endpoint: token });
+    await kv.set(TOKEN_KEY, token);
+  } catch {
+    return { ok: true, note: localOnly };
+  }
   return { ok: true };
 }
 
@@ -116,6 +123,7 @@ export async function disablePush(): Promise<PushResult> {
       return fail(errorMessage(e));
     }
   }
+  await kv.remove(TOKEN_KEY);
   await kv.set(ENABLED_KEY, '0');
   enabledCache = false;
   return { ok: true };
@@ -171,6 +179,38 @@ export function onNotificationUrl(onUrl: (url: string) => void): () => void {
     // bỏ qua
   }
   return () => sub?.remove();
+}
+
+// ----- Thông báo cục bộ (server gửi qua socket) -----
+
+let screenVisible: (url: string | undefined) => boolean = () => false;
+/** App cho biết màn hình đang mở có hiển thị sẵn nội dung của thông báo không (vd. đang ở tab Phòng). */
+export function setScreenVisibilityCheck(fn: (url: string | undefined) => boolean) {
+  screenVisible = fn;
+}
+
+/**
+ * Server gửi 'notify' qua socket → hiện thông báo trên máy (Android + iOS, không cần Internet/EAS).
+ * - Chưa bật thông báo trong Cài đặt: bỏ qua.
+ * - App đang mở đúng màn hình liên quan: bỏ qua (người dùng đã thấy).
+ * - App ở nền và đã có Expo Push: để Expo Push hiện (server chỉ bỏ Expo Push khi app đang mở) → không trùng.
+ * Cùng tag → thay thế thông báo cũ thay vì xếp chồng.
+ */
+export async function showLocalNotification(msg: NotifyMessage): Promise<void> {
+  const n = N();
+  if (!n || !enabledCache) return;
+  const active = AppState.currentState === 'active';
+  if (active && screenVisible(msg.url)) return;
+  if (!active && (await kv.get(TOKEN_KEY))) return;
+  try {
+    await n.scheduleNotificationAsync({
+      identifier: msg.tag,
+      content: { title: msg.title, body: msg.body, sound: 'default', data: { url: msg.url, tag: msg.tag } },
+      trigger: null,
+    });
+  } catch {
+    // thiếu quyền / module native: bỏ qua
+  }
 }
 
 let started = false;

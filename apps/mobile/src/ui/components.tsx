@@ -28,7 +28,7 @@ import { useStore } from '@multicam/shared/react';
 import { getServerUrl } from '../services/storage';
 import { network } from '../services/network';
 import { Icon, type IconName } from './icons';
-import { colors, elevation, glow, radius, spacing, type, typo } from './theme';
+import { colors, elevation, glow, radius, spacing, type, typo, themedStyles } from './theme';
 
 export { Icon, Logo, type IconName } from './icons';
 
@@ -708,15 +708,15 @@ export function ProgressBar({ percent, color = colors.primary, height = 4 }: { p
 }
 
 type BannerKind = 'danger' | 'warning' | 'success' | 'info';
-const BANNER: Record<BannerKind, { fg: string; bg: string }> = {
+const BANNER = (): Record<BannerKind, { fg: string; bg: string }> => ({
   danger: { fg: colors.danger, bg: colors.dangerBg },
   warning: { fg: colors.warning, bg: colors.warningBg },
   success: { fg: colors.success, bg: colors.successBg },
   info: { fg: colors.text, bg: colors.surface2 },
-};
+});
 
 export function Banner({ kind = 'info', children, style }: { kind?: BannerKind; children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const c = BANNER[kind];
+  const c = BANNER()[kind];
   return (
     <View style={[styles.banner, { backgroundColor: c.bg }, style]}>
       {typeof children === 'string' ? <Text style={[typo.small, { color: c.fg }]}>{children}</Text> : children}
@@ -791,7 +791,7 @@ export function Avatar({ user, size = 40, style }: { user: UserInfo | null | und
   );
 }
 
-export const styles = StyleSheet.create({
+export const styles = themedStyles(() => ({
   baseText: { ...type(400), color: colors.text },
   screen: { flex: 1, backgroundColor: colors.bg },
   scrollContent: { padding: spacing.lg, gap: spacing.md, flexGrow: 1 },
@@ -891,4 +891,4 @@ export const styles = StyleSheet.create({
   },
   offlineDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.warning },
   avatar: { backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-});
+}));

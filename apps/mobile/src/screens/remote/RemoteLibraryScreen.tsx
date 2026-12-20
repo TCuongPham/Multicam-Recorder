@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { formatBytes, formatDateTime, formatDuration } from '@multicam/shared';
@@ -11,7 +11,7 @@ import { kv } from '../../services/storage';
 import { clipsStore, uploadManager } from '../../services/upload';
 import { Text, Badge, Banner, Button, Empty, Icon, IconButton, Muted, ProgressBar, Row, Segmented, SpinningIcon } from '../../ui/components';
 import { VideoRow } from '../../ui/VideoRow';
-import { colors, elevation, font, radius, spacing, type } from '../../ui/theme';
+import { colors, elevation, font, radius, spacing, type, themedStyles } from '../../ui/theme';
 import type { AppStackParams } from '../../navigation/types';
 
 /** Thẻ tiến trình thu nhỏ ở đầu màn Thư viện (trạng thái UploadManager). */
@@ -47,6 +47,11 @@ function UploadCard() {
       )}
     </View>
   );
+}
+
+/** "1920x1080 · 30 fps" (bỏ phần chưa biết). */
+function specs(resolution?: string | null, fps?: number | null): string {
+  return [resolution && resolution !== 'unknown' ? resolution : null, fps ? `${fps} fps` : null].filter(Boolean).join(' · ');
 }
 
 function ListHeader({ text, spinning, onRefresh }: { text: string; spinning: boolean; onRefresh: () => void }) {
@@ -110,10 +115,25 @@ function LocalClips() {
           <VideoRow
             thumbnail={item.thumbPath ? toUri(item.thumbPath) : null}
             title={item.meta.camera_name}
-            subtitle={`${formatDuration(item.meta.duration_ms)} · ${formatBytes(item.size)} · ${item.meta.resolution}`}
+            subtitle={[formatDuration(item.meta.duration_ms), formatBytes(item.size), specs(item.meta.resolution, item.meta.fps)].filter(Boolean).join(' · ')}
             meta={`${formatDateTime(item.meta.recorded_at)} · ${item.meta.session_id ? `Phiên ${item.meta.session_id}` : 'Quay lẻ'}`}
             // Chỉ xem lại trong ứng dụng: không có nút tải xuống, không có nút xóa.
-            onPress={() => navigation.navigate('Player', { uri: toUri(item.path), title: item.meta.camera_name })}
+            onPress={() =>
+              navigation.navigate('Player', {
+                uri: toUri(item.path),
+                title: item.meta.camera_name,
+                local: {
+                  camera_name: item.meta.camera_name,
+                  duration_ms: item.meta.duration_ms,
+                  size: item.size,
+                  resolution: item.meta.resolution,
+                  fps: item.meta.fps,
+                  recorded_at: item.meta.recorded_at,
+                  session_id: item.meta.session_id ?? null,
+                  uploaded: item.uploaded,
+                },
+              })
+            }
           >
             {item.meta.device_id && myDeviceId && item.meta.device_id !== myDeviceId && !item.uploaded ? (
               <Badge text="Tài khoản khác" />
@@ -159,7 +179,7 @@ function ServerClips() {
         <VideoRow
           thumbnail={item.thumbnail_url}
           title={item.camera_name}
-          subtitle={`${formatDuration(item.duration_ms)} · ${formatBytes(item.size)}`}
+          subtitle={[formatDuration(item.duration_ms), formatBytes(item.size), specs(item.resolution, item.fps)].filter(Boolean).join(' · ')}
           meta={`${formatDateTime(item.recorded_at || item.created_at)} · ${item.session_id ? `Phiên ${item.session_id}` : 'Quay lẻ'}`}
           onPress={() => navigation.navigate('Player', { videoId: item.id, title: item.camera_name })}
         />
@@ -186,7 +206,7 @@ export function RemoteLibraryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.xl,
@@ -198,4 +218,4 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
   },
   cardTitle: { ...type(600), color: colors.text, fontVariant: font.tabular },
-});
+}));

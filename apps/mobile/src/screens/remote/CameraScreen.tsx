@@ -36,7 +36,7 @@ import {
   revealFocusedInput,
   useKeyboardOverlap,
 } from '../../ui/components';
-import { colors, font, radius, spacing, type, typo } from '../../ui/theme';
+import { colors, font, radius, spacing, type, typo, themedStyles } from '../../ui/theme';
 
 function parseResolution(res: string): { width: number; height: number } {
   const [w, h] = res.split('x').map(Number);
@@ -500,7 +500,7 @@ export function CameraScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.lg },
   top: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: spacing.md, gap: spacing.sm },
   remoteBanner: {
@@ -574,4 +574,4 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   grabber: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.surface3, marginBottom: spacing.sm },
-});
+}));

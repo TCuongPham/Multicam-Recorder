@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
-import { ApiClient, ApiError, Codes, sleep, uuid, type Tokens, type TokenStore } from '@multicam/shared';
+import { ApiClient, ApiError, Codes, connectRealtime, sleep, uuid, type NotifyMessage, type Tokens, type TokenStore } from '@multicam/shared';
 
 const BASE = process.env.API_URL ?? 'http://localhost:3000';
 let passed = 0;
@@ -120,6 +120,13 @@ async function main() {
   ok(room2.room_id === room.room_id, 'create_room lần 2 trả lại đúng phòng cũ');
   await expectCode(remote.joinRoom({ invite_code: 'ZZZZZZ', device_id: deviceA, camera_name: 'Cam Trai', grant_control: true }), Codes.INVITE_NOT_FOUND, 'join_room sai mã');
   await expectCode(remote.joinRoom({ invite_code: room.invite_code, device_id: deviceA, camera_name: 'Cam Trai', grant_control: false as never }), Codes.PARAM_VALUE_INVALID, 'join_room không cấp quyền điều khiển');
+  // Thông báo cục bộ: socket của Controller / Remote nhận sự kiện 'notify'.
+  const ctrlNotes: NotifyMessage[] = [];
+  const remoteNotes: NotifyMessage[] = [];
+  const ctrlRt = connectRealtime({ baseUrl: BASE, getToken: () => ctrl.getAccessToken(), onNotify: (m) => ctrlNotes.push(m) });
+  const remoteRt = connectRealtime({ baseUrl: BASE, getToken: () => remote.getAccessToken(), onNotify: (m) => remoteNotes.push(m), appActive: () => true });
+  for (let i = 0; i < 50 && !(ctrlRt.isConnected() && remoteRt.isConnected()); i++) await sleep(100);
+  ok(ctrlRt.isConnected() && remoteRt.isConnected(), 'socket: Controller và Remote kết nối được');
   const joined = await remote.joinRoom({ invite_code: room.invite_code.toLowerCase(), device_id: deviceA, camera_name: 'Cam Trai', grant_control: true });
   ok(joined.member_id.startsWith('mb_'), 'join_room thành công');
   const members = await ctrl.getRoomMembers(room.room_id);
@@ -244,6 +251,12 @@ async function main() {
   await remote.syncDevice(deviceA, { recording_state: 'saved', upload_state: 'uploaded', upload_percent: 100 });
   const kick = await ctrl.kickMember(room.room_id, joined.member_id, 'test');
   ok(kick.member_id === joined.member_id, 'kick_member');
+  await sleep(300);
+  ok(ctrlNotes.some((m) => m.title === 'Máy mới vào phòng' && m.body === 'Cam Trai · Nguyen An (Web A)'), 'socket notify: báo máy mới vào phòng kèm tài khoản + thiết bị');
+  ok(remoteNotes.some((m) => m.title === 'Đang quay'), 'socket notify: Remote được báo bắt đầu quay');
+  ok(remoteNotes.some((m) => m.title === 'Đã rời phòng' && m.url === '/camera'), 'socket notify: Remote được báo bị loại');
+  ok(ctrlNotes.some((m) => m.url === '/library'), 'socket notify: Controller được báo clip mới');
+  ok(!remoteNotes.some((m) => m.title === 'Máy mới vào phòng'), 'socket notify: không gửi nhầm cho máy khác');
   s = await remote.syncDevice(deviceA, { recording_state: 'idle' });
   ok(s.room_status.in_room === '0' && s.pending_commands.some((c) => c.type === 'leave_room'), 'máy bị loại nhận leave_room');
   const rsLeft = await ctrl.syncRoom(room.room_id, rev);
@@ -258,6 +271,11 @@ async function main() {
   ok(renamed.camera_name === 'Cam Giữa' && afterRename?.camera_name === 'Cam Giữa', 'đổi tên camera đồng bộ vào phòng');
   const left = await remote.leaveRoom(room.room_id, deviceA);
   ok(left.device_id === deviceA && rejoin.member_id !== joined.member_id, 'leave_room');
+  await sleep(300);
+  ok(ctrlNotes.some((m) => m.title === 'Máy rời phòng' && m.body.startsWith('Cam Giữa · ')), 'socket notify: Controller được báo máy tự rời phòng');
+  ok(ctrlNotes.filter((m) => m.title === 'Máy rời phòng').length === 1, 'socket notify: bị loại không báo "rời phòng" cho Controller');
+  ctrlRt();
+  remoteRt();
   const closed = await ctrl.closeRoom(room.room_id);
   ok(closed.session_stopped === 0, 'close_room');
   await expectCode(ctrl.syncRoom(room.room_id), Codes.ROOM_CLOSED, 'sync_room phòng đã đóng');

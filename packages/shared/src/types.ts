@@ -308,7 +308,18 @@ export interface PreviewFrame {
 }
 
 /** Sự kiện Socket.IO (đẩy lệnh < 1 giây, khung hình xem trước). */
+/** Thông báo gửi tới người dùng: qua socket (app tự hiện thông báo cục bộ) và qua Web Push / Expo Push. */
+export interface NotifyMessage {
+  title: string;
+  body: string;
+  /** Thông báo cùng tag thay thế nhau (vd. cùng một phiên quay). */
+  tag?: string;
+  /** Màn hình mở khi bấm vào: '/room', '/camera', '/library'. */
+  url?: string;
+}
+
 export interface ServerToClientEvents {
+  notify: (msg: NotifyMessage) => void;
   command: (cmd: PendingCommand) => void;
   room_changed: (payload: { room_id: string; revision: number }) => void;
   session_revoked: () => void;
@@ -317,4 +328,6 @@ export interface ServerToClientEvents {
 
 export interface ClientToServerEvents {
   preview_frame: (image: string) => void;
+  /** App đang hiện trên màn hình (true) hay ở nền (false): server bỏ Expo Push khi app đang mở. */
+  app_state: (active: boolean) => void;
 }

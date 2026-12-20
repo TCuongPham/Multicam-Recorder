@@ -291,9 +291,31 @@ npm run typecheck
 
 ## Thông báo đẩy (push notification)
 
-- **Web:** bật ở Cài đặt → Thông báo. Cần mở trang qua `https://` (cổng 3443) hoặc `localhost`. Khóa VAPID tự sinh lần đầu và lưu ở `apps/server/storage/vapid.json` (hoặc đặt `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` trong `.env`). Trình duyệt nhận thông báo qua dịch vụ push của hãng (Google/Mozilla/Apple), nên máy chủ cần có Internet.
+Có hai đường, chạy song song:
+
+| | Thông báo cục bộ (qua socket) | Push qua dịch vụ (Web Push / Expo Push) |
+|---|---|---|
+| Nền tảng | App Android + iOS | Web, app Android (iOS cần Apple Developer) |
+| Cần Internet / tài khoản | Không, chỉ cần LAN | Có: máy chủ và máy nhận cần Internet; app cần EAS + Firebase |
+| Nhận khi app đã tắt | Không (chỉ khi app đang chạy; iOS dừng app ở nền sau vài giây) | Có |
+
+- **App, thông báo cục bộ:** bật công tắc Cài đặt → Thông báo (chỉ xin quyền, không cần EAS). Server gửi sự kiện `notify` qua socket, app tự hiện thông báo. Đang mở sẵn màn hình liên quan (tab Phòng, Quay, Thư viện) thì không hiện. Chưa có EAS thì dưới công tắc ghi "Chỉ nhận thông báo khi ứng dụng đang chạy".
+- **Chống trùng:** app báo cho server khi vào nền hoặc mở lại (`app_state`). App đang mở thì server không gửi Expo Push; app ở nền mà đã có Expo Push thì app không tự hiện thông báo cục bộ nữa.
+- **Web:** bật ở Cài đặt → Thông báo. Cần mở trang qua `https://` (cổng 3443) với chứng chỉ được tin cậy, hoặc `localhost`. Khóa VAPID tự sinh lần đầu và lưu ở `apps/server/storage/vapid.json` (hoặc đặt `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` trong `.env`). Trình duyệt nhận thông báo qua dịch vụ push của hãng (Google/Mozilla/Apple), nên máy chủ cần có Internet.
 - **App di động:** dùng Expo Push. Cần một project EAS (`eas init` để ghi `extra.eas.projectId` vào `app.json`), file `google-services.json` (FCM) cho Android và chứng chỉ APNs cho iOS, sau đó build lại app. Thiếu cấu hình thì công tắc Thông báo báo "Chưa cấu hình EAS".
-- Thông báo gửi khi: máy vào phòng, có clip mới tải lên (gửi Controller); bắt đầu quay, bị loại, phòng đóng (gửi máy Remote).
+- **HTTPS được tin cậy bằng mkcert** (miễn phí, không cần tên miền):
+  1. Cài mkcert trên máy chạy server: `winget install FiloSottile.mkcert` (macOS: `brew install mkcert`).
+  2. Chạy `npm run cert -w @multicam/server`. Script tự cài CA của mkcert vào máy này và tạo chứng chỉ cho `localhost` cùng mọi IP LAN hiện có. Không có mkcert thì script tạo chứng chỉ tự ký như trước. Đổi mạng (IP mới) thì chạy lại.
+  3. Máy khác: mở `http://<IP máy chủ>:3000/ca.pem`, tải file về rồi cài làm chứng chỉ CA tin cậy (Android: Cài đặt → Bảo mật → Mã hóa và thông tin xác thực → Cài chứng chỉ → Chứng chỉ CA; Windows: mở file → Install Certificate → Trusted Root Certification Authorities; iOS: cài hồ sơ rồi bật ở Cài đặt → Cài đặt chung → Giới thiệu → Cài đặt tin cậy chứng nhận).
+  4. Chỉ cài CA này trên máy của mình: ai giữ được `rootCA-key.pem` (nằm trong `mkcert -CAROOT`, không bao giờ được chép đi) có thể giả mạo trang https trên các máy đã cài CA.
+- Thông báo gửi khi: máy vào phòng, máy tự rời phòng (rời / đăng xuất / xóa tài khoản), máy mất kết nối lúc đang quay (không sync quá 15 giây), có clip mới tải lên (gửi Controller); bắt đầu quay, bị loại, phòng đóng (gửi máy Remote). Nội dung ghi kèm tài khoản và thiết bị, vd. `Cam Trái · Nguyễn An (realme 13+ 5G)`.
+- Không hiện thông báo khi đang mở sẵn màn hình liên quan (app: tab Phòng / Quay / Thư viện; web: service worker bỏ qua nếu tab đang mở đúng đường dẫn và đang được chọn).
+- Cài đặt → Thông báo ghi rõ tài khoản và thiết bị đang nhận. Trên web, mỗi địa chỉ trang (localhost, IP LAN, http/https) là một đăng ký riêng.
+
+## Giao diện sáng / tối
+
+- Web: nút mặt trời/mặt trăng ở thanh trên, hoặc Cài đặt → Giao diện (Theo hệ thống / Sáng / Tối). Lưu trong trình duyệt (`localStorage ui.theme`), không đồng bộ với app.
+- App: Cài đặt → Giao diện. Đổi ngay không cần mở lại app: bảng màu được ghi đè tại chỗ và StyleSheet tạo bằng `themedStyles()` (ui/theme.ts) tự tạo lại, cây màn hình dựng lại rồi quay về tab Cài đặt.
 
 ## Ghi chú về đặc tả
 

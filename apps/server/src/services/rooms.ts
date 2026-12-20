@@ -3,6 +3,7 @@ import type { Room } from '@prisma/client';
 import { prisma } from '../db';
 import { newId } from '../lib/ids';
 import { forgetMembership, notifyRoomChanged, pushCommand } from './realtime';
+import { alertMemberLeft } from './roomAlerts';
 
 /** Tăng revision của phòng (dùng cho tham số since của sync_room). */
 export async function bumpRevision(roomId: string, notify = true): Promise<Room> {
@@ -118,6 +119,8 @@ export async function markMemberLeft(memberId: string, reason: 'left' | 'kicked'
     leftRev: rev,
     updatedRev: rev,
   }));
+  // Remote tự rời / đăng xuất / xóa tài khoản → báo Controller chủ phòng (bị loại / đóng phòng là do Controller làm).
+  if (reason === 'left') alertMemberLeft({ roomId: member.roomId, deviceId: member.deviceId, cameraName: member.cameraName });
   return left;
 }
 

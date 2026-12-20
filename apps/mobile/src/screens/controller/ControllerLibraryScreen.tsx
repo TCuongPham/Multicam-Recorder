@@ -19,7 +19,7 @@ import { downloadVideo } from '../../services/downloads';
 import { kv } from '../../services/storage';
 import { Text, Badge, Banner, Button, Empty, IconButton, Loading, Muted, ProgressBar, Row, SpinningIcon } from '../../ui/components';
 import { VideoRow } from '../../ui/VideoRow';
-import { colors, elevation, font, radius, spacing, type } from '../../ui/theme';
+import { colors, elevation, font, radius, spacing, type, themedStyles } from '../../ui/theme';
 import type { AppStackParams } from '../../navigation/types';
 
 const REASONS: Record<string, string> = {
@@ -340,7 +340,7 @@ export function ControllerLibraryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   topBanner: { marginHorizontal: spacing.lg, marginTop: spacing.sm },
   queue: {
     backgroundColor: colors.surface,
@@ -377,4 +377,4 @@ const styles = StyleSheet.create({
   },
   tableRow: { flexDirection: 'row', gap: spacing.sm, paddingVertical: 6, borderColor: colors.border, borderBottomWidth: StyleSheet.hairlineWidth },
   cell: { flex: 1, color: colors.text, fontSize: 13 },
-});
+}));

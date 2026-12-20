@@ -22,6 +22,7 @@ import { newId, newInviteCode, newSessionCode } from '../lib/ids';
 import { fail, iso, parse, send } from '../lib/http';
 import { auth, requireAuth, requireController } from '../middleware/auth';
 import { notifyDevices, notifyUsers } from '../services/push';
+import { describeDevice } from '../services/roomAlerts';
 import { forgetMembership, notifyRoomChanged, pushCommand } from '../services/realtime';
 import {
   activeMembers,
@@ -181,7 +182,9 @@ roomsRouter.post('/rooms/join', async (req, res) => {
     });
     notifyRoomChanged(room.ownerId, room.id, room.revision + 1);
     forgetMembership(device.id);
-    notifyUsers([room.ownerId], { title: 'Máy mới vào phòng', body: body.camera_name, tag: `room:${room.id}:join`, url: '/room' });
+    void describeDevice(device.id, body.camera_name).then((who) =>
+      notifyUsers([room.ownerId], { title: 'Máy mới vào phòng', body: who, tag: `room:${room.id}:join`, url: '/room' }),
+    );
     member = { ...created, room };
   }
   const members = await activeMembers(room.id);

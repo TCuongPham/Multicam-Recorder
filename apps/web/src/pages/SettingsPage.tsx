@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, Codes, MAX_AVATAR_BYTES, cameraNameSchema, changePasswordSchema, fieldErrors, updateProfileSchema } from '@multicam/shared';
-import { IconBell, IconPencil, IconTrash } from '../components/icons';
+import { IconBell, IconMoon, IconPencil, IconTrash } from '../components/icons';
+import { useTheme, type ThemePref } from '../lib/theme';
 import { Avatar, Banner, Field, Modal, errorText, idle } from '../components/ui';
-import { api } from '../lib/platform';
+import { api, deviceName } from '../lib/platform';
 import { disablePush, enablePush, isPushEnabled, pushSupported } from '../lib/push';
 import { useOnline, useSession } from '../lib/session';
 
@@ -28,6 +29,7 @@ export function SettingsPage() {
       <h1>Cài đặt</h1>
       <ProfileCard key={session.user.id} />
       {!isController && runtime ? <CameraNameCard /> : null}
+      <ThemeCard />
       <NotificationCard />
       <PasswordCard />
       <section className="card">
@@ -208,8 +210,37 @@ function CameraNameCard() {
   );
 }
 
+// ---------- Giao diện sáng / tối ----------
+function ThemeCard() {
+  const { pref, setPref } = useTheme();
+  const options: [ThemePref, string][] = [
+    ['system', 'Theo hệ thống'],
+    ['light', 'Sáng'],
+    ['dark', 'Tối'],
+  ];
+  return (
+    <section className="card">
+      <div className="setting-row">
+        <IconMoon size={20} />
+        <div className="text">
+          <strong>Giao diện</strong>
+          <div className="muted small">Chỉ áp dụng cho trình duyệt này</div>
+        </div>
+      </div>
+      <div className="tabs theme-choice" role="radiogroup" aria-label="Giao diện">
+        {options.map(([value, label]) => (
+          <button key={value} type="button" role="radio" aria-checked={pref === value} className={pref === value ? 'active' : ''} onClick={() => setPref(value)}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 // ---------- Thông báo đẩy ----------
 function NotificationCard() {
+  const { session } = useSession();
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -229,7 +260,7 @@ function NotificationCard() {
       } else {
         const r = await enablePush();
         if (r === 'ok') setOn(true);
-        else setMsg(r === 'denied' ? 'Trình duyệt đang chặn thông báo' : r === 'unsupported' ? 'Cần mở trang qua https://' : r === 'cert' ? 'Chứng chỉ HTTPS chưa được tin cậy' : 'Không bật được thông báo');
+        else setMsg(r === 'denied' ? 'Trình duyệt đang chặn thông báo' : r === 'unsupported' ? 'Cần mở trang qua https://' : r === 'cert' ? 'Chứng chỉ HTTPS chưa được tin cậy — cài CA tại /ca.pem (xem README)' : 'Không bật được thông báo');
       }
     } finally {
       setBusy(false);
@@ -246,6 +277,14 @@ function NotificationCard() {
         </div>
         <button className={`switch ${on ? 'on' : ''}`} role="switch" aria-checked={on} aria-label="Thông báo" disabled={busy || !supported} onClick={() => void toggle()} />
       </div>
+      {session ? (
+        <p className="muted small notify-target">
+          Tài khoản <strong>{session.user.email || session.user.phone || `${session.user.last_name} ${session.user.first_name}`}</strong> (
+          {session.role === 'controller' ? 'Controller' : 'Remote'}) - <strong>{deviceName()}</strong> · {location.host}
+          <br />
+          Mỗi địa chỉ trang (vd. localhost và IP mạng LAN) là một đăng ký riêng: đăng xuất hoặc tắt ở địa chỉ không dùng nữa để không nhận nhầm.
+        </p>
+      ) : null}
     </section>
   );
 }

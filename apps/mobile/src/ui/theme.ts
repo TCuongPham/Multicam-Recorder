@@ -1,9 +1,8 @@
-import { Appearance, Platform, type TextStyle, type ViewStyle } from 'react-native';
+import { Appearance, Platform, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 
 /**
  * Bảng màu dùng chung với bản web: nền xanh than dịu, điểm nhấn chàm (indigo) + xanh ngọc (teal).
- * Theo chế độ sáng/tối của hệ thống lúc mở ứng dụng (StyleSheet tạo ở phạm vi module,
- * đổi chế độ khi đang chạy sẽ áp dụng ở lần mở kế tiếp).
+ * Chế độ sáng/tối: theo hệ thống hoặc theo lựa chọn trong Cài đặt (services/theme.ts), đổi ngay khi đang chạy.
  */
 const dark = {
   bg: '#0E1015',
@@ -58,8 +57,8 @@ const light: typeof dark = {
 };
 
 export type ColorScheme = 'light' | 'dark';
-export const scheme: ColorScheme = Appearance.getColorScheme() === 'light' ? 'light' : 'dark';
-const p = scheme === 'light' ? light : dark;
+/** Lựa chọn trong Cài đặt: theo hệ thống, sáng, tối (lưu trên máy, không đồng bộ với web). */
+export type ThemePref = 'system' | ColorScheme;
 
 /** Màu nền nhạt cho nhãn/biểu ngữ: cùng tông, độ phủ thấp. */
 const tint = (hex: string, alpha: number) =>
@@ -67,29 +66,79 @@ const tint = (hex: string, alpha: number) =>
     .toString(16)
     .padStart(2, '0')}`;
 
-export const colors = {
-  ...p,
-  // Tên cũ giữ lại để các màn hình hiện có dùng tiếp.
-  accentInk: p.primaryInk,
-  accentText: p.primaryInk,
-  primaryText: p.primaryInk,
-  card: p.surface,
-  recording: p.rec,
-  dark: p.surface2,
-  dangerBg: tint(p.danger, scheme === 'dark' ? 0.14 : 0.08),
-  successBg: tint(p.success, scheme === 'dark' ? 0.14 : 0.1),
-  warningBg: tint(p.warning, scheme === 'dark' ? 0.14 : 0.1),
-  infoBg: p.accentSoft,
-  /** Vòng tròn nền mờ (indigo + teal). */
-  blobIndigo: scheme === 'dark' ? '#5F6CF0' : '#5562E8',
-  blobTeal: p.teal,
-  /** Lớp phủ trên khung hình camera (luôn tối để chữ trắng dễ đọc). */
-  overlay: 'rgba(14,16,21,0.62)',
-  backdrop: scheme === 'dark' ? 'rgba(0,0,0,0.6)' : 'rgba(23,26,35,0.4)',
-  onMedia: '#FFFFFF',
-  onMediaMuted: 'rgba(255,255,255,0.72)',
-  media: '#000000',
-};
+function build(s: ColorScheme) {
+  const p = s === 'light' ? light : dark;
+  return {
+    ...p,
+    // Tên cũ giữ lại để các màn hình hiện có dùng tiếp.
+    accentInk: p.primaryInk,
+    accentText: p.primaryInk,
+    primaryText: p.primaryInk,
+    card: p.surface,
+    recording: p.rec,
+    dark: p.surface2,
+    dangerBg: tint(p.danger, s === 'dark' ? 0.14 : 0.08),
+    successBg: tint(p.success, s === 'dark' ? 0.14 : 0.1),
+    warningBg: tint(p.warning, s === 'dark' ? 0.14 : 0.1),
+    infoBg: p.accentSoft,
+    /** Vòng tròn nền mờ (indigo + teal). */
+    blobIndigo: s === 'dark' ? '#5F6CF0' : '#5562E8',
+    blobTeal: p.teal,
+    /** Lớp phủ trên khung hình camera (luôn tối để chữ trắng dễ đọc). */
+    overlay: 'rgba(14,16,21,0.62)',
+    backdrop: s === 'dark' ? 'rgba(0,0,0,0.6)' : 'rgba(23,26,35,0.4)',
+    onMedia: '#FFFFFF',
+    onMediaMuted: 'rgba(255,255,255,0.72)',
+    media: '#000000',
+  };
+}
+
+const systemScheme = (): ColorScheme => (Appearance.getColorScheme() === 'light' ? 'light' : 'dark');
+
+/** Chế độ đang hiển thị. Đọc lúc render (giá trị đổi khi người dùng chọn chế độ khác). */
+export let scheme: ColorScheme = systemScheme();
+/** Bảng màu hiện tại — cùng một object, được ghi đè tại chỗ khi đổi chế độ. */
+export const colors = build(scheme);
+/** Tăng mỗi lần đổi chế độ: StyleSheet tạo bằng themedStyles() tự tạo lại. */
+let version = 0;
+
+export function getScheme(): ColorScheme {
+  return scheme;
+}
+
+/** Áp dụng chế độ màu (không lưu). Trả về true nếu có thay đổi. */
+export function applyScheme(next: ColorScheme): boolean {
+  if (next === scheme) return false;
+  scheme = next;
+  Object.assign(colors, build(next));
+  version++;
+  return true;
+}
+
+export function resolveScheme(pref: ThemePref): ColorScheme {
+  return pref === 'system' ? systemScheme() : pref;
+}
+
+/**
+ * StyleSheet theo chế độ màu: thay cho `StyleSheet.create({...})` ở phạm vi module.
+ * Tạo lại khi đổi chế độ (lần truy cập kế tiếp), nên màn hình chỉ cần vẽ lại là nhận màu mới.
+ */
+export function themedStyles<T extends StyleSheet.NamedStyles<T>>(factory: () => T): T {
+  let cached: T | null = null;
+  let at = -1;
+  const get = () => {
+    if (!cached || at !== version) {
+      cached = StyleSheet.create(factory());
+      at = version;
+    }
+    return cached;
+  };
+  return new Proxy({} as T, {
+    get: (_t, key) => get()[key as keyof T],
+    ownKeys: () => Reflect.ownKeys(get()),
+    getOwnPropertyDescriptor: (_t, key) => ({ ...Reflect.getOwnPropertyDescriptor(get(), key), configurable: true }),
+  });
+}
 
 /** Lưới 8 pt (bước phụ 4 pt). */
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };

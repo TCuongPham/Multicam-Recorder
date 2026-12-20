@@ -8,6 +8,7 @@ import { createApp } from './app';
 import { initDb, prisma } from './db';
 import { dirs, env } from './env';
 import { attachRealtime } from './services/realtime';
+import { checkOfflineRecorders } from './services/roomAlerts';
 import { finalizeClosingRooms } from './services/rooms';
 
 function lanAddresses(): string[] {
@@ -72,6 +73,7 @@ async function main() {
   attachRealtime(servers);
 
   setInterval(() => void finalizeClosingRooms().catch((e) => console.error('[job] closing rooms', e)), 5000);
+  setInterval(() => void checkOfflineRecorders().catch((e) => console.error('[job] offline alerts', e)), 5000);
   setInterval(() => void cleanupExpiredUploads().catch((e) => console.error('[job] cleanup', e)), 10 * 60_000);
 
   const ips = lanAddresses();

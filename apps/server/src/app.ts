@@ -54,6 +54,16 @@ export function createApp() {
 
   app.get('/health', (_req, res) => send(res, { server_time: new Date().toISOString(), version: '1.0.0' }));
 
+  // CA của mkcert (chỉ phần công khai) để cài lên điện thoại / máy khác → HTTPS trong LAN không còn cảnh báo.
+  app.get('/ca.pem', (_req, res) => {
+    const file = path.join(env.certDir, 'rootCA.pem');
+    if (!existsSync(file)) {
+      res.status(404).type('text/plain; charset=utf-8').send('Chưa có CA: cài mkcert rồi chạy "npm run cert -w @multicam/server".');
+      return;
+    }
+    res.download(file, 'multicam-rootCA.crt', { headers: { 'Content-Type': 'application/x-x509-ca-cert' } });
+  });
+
   app.use(authRouter);
   app.use(usersRouter);
   app.use(roomsRouter);

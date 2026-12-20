@@ -29,7 +29,7 @@ import {
   SectionTitle,
   Stat,
 } from '../../ui/components';
-import { colors, elevation, font, radius, spacing, type } from '../../ui/theme';
+import { colors, elevation, font, radius, spacing, type, themedStyles } from '../../ui/theme';
 
 const RESOLUTIONS = ['1280x720', '1920x1080', '3840x2160'] as const;
 const FPS_OPTIONS = [24, 30, 60] as const;
@@ -823,7 +823,7 @@ export function RoomScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   inviteCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   qrBox: { backgroundColor: '#FFFFFF', padding: spacing.sm, borderRadius: radius.md },
   invite: { fontSize: 32, ...type(600), letterSpacing: 6, color: colors.text, fontVariant: font.tabular },
@@ -899,4 +899,4 @@ const styles = StyleSheet.create({
   summaryName: { color: colors.text, ...type(500), fontSize: 15 },
   summaryDuration: { color: colors.muted, fontSize: 13, fontVariant: font.tabular },
   summaryStatus: { fontSize: 13, textAlign: 'right' },
-});
+}));

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, AppState, Platform, View } from 'react-native';
 import { NavigationContainer, DarkTheme, DefaultTheme, createNavigationContainerRef, useNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -17,11 +17,12 @@ import {
 import { session } from './services/session';
 import { startRuntime } from './services/runtime';
 import { startNetwork } from './services/network';
-import { onNotificationUrl, setupNotifications, startPushSync } from './services/push';
+import { onNotificationUrl, setScreenVisibilityCheck, setupNotifications, startPushSync } from './services/push';
 import { remoteAgent } from './services/remote';
 import { cameraBridge } from './services/recorder';
 import { Avatar, Icon, Logo, Loading, OfflinePill, PressableScale, type IconName } from './ui/components';
-import { colors, fonts, scheme, type } from './ui/theme';
+import { colors, fonts, type } from './ui/theme';
+import { consumeReturnToSettings, loadTheme, themeStore } from './services/theme';
 import type { AppStackParams, AuthStackParams, TabParams } from './navigation/types';
 import { LoginScreen } from './screens/auth/LoginScreen';
 import { SignupScreen } from './screens/auth/SignupScreen';
@@ -69,8 +70,10 @@ const AuthStack = createNativeStackNavigator<AuthStackParams>();
 const AppStack = createNativeStackNavigator<AppStackParams>();
 const Tabs = createBottomTabNavigator<TabParams>();
 
-const baseTheme = scheme === 'dark' ? DarkTheme : DefaultTheme;
-const navTheme = {
+/** Theme của React Navigation theo bảng màu hiện tại (tính lại khi đổi sáng/tối). */
+function navTheme(scheme: 'light' | 'dark') {
+  const baseTheme = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  return {
   ...baseTheme,
   colors: {
     ...baseTheme.colors,
@@ -87,7 +90,8 @@ const navTheme = {
     bold: { fontFamily: fonts.semibold, fontWeight: 'normal' as const },
     heavy: { fontFamily: fonts.bold, fontWeight: 'normal' as const },
   },
-};
+  };
+}
 
 const tabIcon =
   (name: IconName) =>
@@ -115,27 +119,28 @@ function HeaderRight() {
   );
 }
 
-const headerOptions = {
+// Hàm (không phải hằng số) để đọc màu hiện tại mỗi lần dựng navigator.
+const headerOptions = () => ({
   headerTitleAlign: 'center' as const,
   headerStyle: { backgroundColor: colors.bg },
   headerTintColor: colors.text,
   headerTitleStyle: { ...type(600), fontSize: 17, color: colors.text },
   headerShadowVisible: false,
-};
+});
 
-const tabOptions = {
-  ...headerOptions,
+const tabOptions = () => ({
+  ...headerOptions(),
   headerLeft: () => <HeaderLogo />,
   headerRight: () => <HeaderRight />,
   tabBarActiveTintColor: colors.accent,
   tabBarInactiveTintColor: colors.muted,
   tabBarStyle: { backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, elevation: 0 },
   tabBarLabelStyle: { ...type(500), fontSize: 12 },
-};
+});
 
 function ControllerTabs() {
   return (
-    <Tabs.Navigator screenOptions={tabOptions}>
+    <Tabs.Navigator screenOptions={tabOptions()}>
       <Tabs.Screen
         name="Room"
         component={RoomScreen}
@@ -157,7 +162,7 @@ function ControllerTabs() {
 
 function RemoteTabs() {
   return (
-    <Tabs.Navigator screenOptions={tabOptions}>
+    <Tabs.Navigator screenOptions={tabOptions()}>
       <Tabs.Screen
         name="Camera"
         component={CameraScreen}
@@ -181,7 +186,7 @@ function RemoteTabs() {
 
 function SignedInStack({ role }: { role: 'controller' | 'remote' }) {
   return (
-    <AppStack.Navigator screenOptions={{ ...headerOptions, headerBackButtonDisplayMode: 'minimal' as const, contentStyle: { backgroundColor: colors.bg } }}>
+    <AppStack.Navigator screenOptions={{ ...headerOptions(), headerBackButtonDisplayMode: 'minimal' as const, contentStyle: { backgroundColor: colors.bg } }}>
       <AppStack.Screen name="Tabs" component={role === 'controller' ? ControllerTabs : RemoteTabs} options={{ headerShown: false }} />
       <AppStack.Screen name="Player" component={PlayerScreen} options={({ route }) => ({ title: route.params.title })} />
       <AppStack.Screen name="ChangePassword" component={ChangePasswordScreen} options={{ title: 'Đổi mật khẩu' }} />
@@ -194,7 +199,7 @@ function SignedInStack({ role }: { role: 'controller' | 'remote' }) {
 
 function AuthNavigator() {
   return (
-    <AuthStack.Navigator screenOptions={{ ...headerOptions, headerBackButtonDisplayMode: 'minimal' as const, contentStyle: { backgroundColor: colors.bg } }}>
+    <AuthStack.Navigator screenOptions={{ ...headerOptions(), headerBackButtonDisplayMode: 'minimal' as const, contentStyle: { backgroundColor: colors.bg } }}>
       <AuthStack.Screen name="Login" component={LoginScreen} options={{ title: 'Đăng nhập', headerShown: false }} />
       <AuthStack.Screen name="Signup" component={SignupScreen} options={{ title: 'Tạo tài khoản' }} />
       <AuthStack.Screen name="Verify" component={VerifyScreen} options={{ title: 'Nhập mã' }} />
@@ -221,8 +226,19 @@ function openNotificationUrl(url: string, tries = 0) {
   if (screen) navigationRef.navigate('Tabs', { screen });
 }
 
+/** Thông báo cục bộ: bỏ qua khi đang mở sẵn màn hình hiển thị nội dung đó. */
+setScreenVisibilityCheck((url) => {
+  if (!url || !navigationRef.isReady()) return false;
+  const route = navigationRef.getCurrentRoute()?.name;
+  if (url.startsWith('/room')) return route === 'Room';
+  if (url.startsWith('/camera')) return route === 'Camera';
+  if (url.startsWith('/library')) return route === 'Library';
+  return false;
+});
+
 function Root() {
   const s = useStore(session);
+  const { scheme } = useStore(themeStore);
 
   useEffect(() => {
     setupNotifications();
@@ -236,14 +252,24 @@ function Root() {
   }, []);
 
   useEffect(() => {
+    // Vừa đổi sáng/tối trong Cài đặt: cây màn hình được dựng lại → mở lại tab Cài đặt.
+    if (!consumeReturnToSettings() || session.getState().status !== 'signedIn') return;
+    const t = setTimeout(() => {
+      if (navigationRef.isReady()) navigationRef.navigate('Tabs', { screen: 'Settings' });
+    }, 0);
+    return () => clearTimeout(t);
+  }, [scheme]);
+
+  useEffect(() => {
     // Đăng xuất / hết phiên: bỏ cache truy vấn của tài khoản cũ.
     if (s.status === 'signedOut') queryClient.clear();
   }, [s.status]);
 
   if (s.status === 'loading') return <Loading />;
   // key theo vai trò + thiết bị để dựng lại toàn bộ cây khi đổi tài khoản.
-  if (s.status === 'signedIn' && s.info) return <SignedInStack key={`${s.info.role}:${s.info.deviceId}`} role={s.info.role} />;
-  return <AuthNavigator />;
+  // + scheme: đổi sáng/tối thì dựng lại màn hình để nhận màu mới.
+  if (s.status === 'signedIn' && s.info) return <SignedInStack key={`${s.info.role}:${s.info.deviceId}:${scheme}`} role={s.info.role} />;
+  return <AuthNavigator key={scheme} />;
 }
 
 export default function App() {
@@ -256,13 +282,18 @@ export default function App() {
   useEffect(() => {
     if (fontError) console.warn('Không nạp được font Be Vietnam Pro, dùng font hệ thống', fontError);
   }, [fontError]);
-  // Giữ màn chờ tới khi font nạp xong (lỗi thì vẫn chạy tiếp với font hệ thống).
-  if (!fontsLoaded && !fontError) return <Loading />;
+  const { scheme } = useStore(themeStore);
+  const [themeReady, setThemeReady] = useState(false);
+  useEffect(() => {
+    void loadTheme().finally(() => setThemeReady(true));
+  }, []);
+  // Giữ màn chờ tới khi font + chế độ màu nạp xong (lỗi font thì vẫn chạy tiếp với font hệ thống).
+  if ((!fontsLoaded && !fontError) || !themeReady) return <Loading />;
 
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
-        <NavigationContainer ref={navigationRef} theme={navTheme}>
+        <NavigationContainer ref={navigationRef} theme={navTheme(scheme)}>
           <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
           <Root />
         </NavigationContainer>

@@ -1,7 +1,7 @@
 import React, { type ReactNode } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, View } from 'react-native';
 import { Text, CheckMark, Icon, PressableScale } from './components';
-import { colors, elevation, font, radius, spacing, type } from './theme';
+import { colors, elevation, font, radius, spacing, type, themedStyles } from './theme';
 
 export function VideoRow({
   thumbnail,
@@ -49,7 +49,7 @@ export function VideoRow({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -74,4 +74,4 @@ const styles = StyleSheet.create({
   thumb: { width: '100%', height: '100%' },
   title: { fontSize: 15, lineHeight: 21, ...type(600), color: colors.text },
   sub: { fontSize: 12, lineHeight: 17, color: colors.muted, fontVariant: font.tabular },
-});
+}));

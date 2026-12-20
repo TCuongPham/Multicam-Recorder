@@ -10,16 +10,28 @@ self.addEventListener('push', (event) => {
     if (event.data) msg.body = event.data.text();
   }
   event.waitUntil(
-    self.registration.showNotification(msg.title, {
-      body: msg.body,
-      tag: msg.tag,
-      renotify: !!msg.tag,
-      icon: '/icon.svg',
-      badge: '/icon.svg',
-      data: { url: msg.url || '/' },
-    }),
+    pageAlreadyShowing(msg.url).then((showing) =>
+      // Đang nhìn đúng trang (vd. Controller đang ở /room khi có máy vào phòng) → trang đã tự cập nhật, không hiện thêm.
+      showing
+        ? undefined
+        : self.registration.showNotification(msg.title, {
+            body: msg.body,
+            tag: msg.tag,
+            renotify: !!msg.tag,
+            icon: '/icon.svg',
+            badge: '/icon.svg',
+            data: { url: msg.url || '/' },
+          }),
+    ),
   );
 });
+
+/** Có cửa sổ của trang này đang hiện trên màn hình và đang mở đúng đường dẫn của thông báo không. */
+async function pageAlreadyShowing(url) {
+  if (!url) return false;
+  const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  return wins.some((w) => w.visibilityState === 'visible' && w.focused && new URL(w.url).pathname.startsWith(url));
+}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();

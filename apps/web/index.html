@@ -7,6 +7,13 @@
     <meta name="theme-color" content="#f4f5fa" media="(prefers-color-scheme: light)" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <title>Multi-Cam Recorder</title>
+    <script>
+      // Đặt chế độ màu trước khi vẽ trang để không nháy tối/sáng.
+      try {
+        var t = localStorage.getItem('ui.theme');
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

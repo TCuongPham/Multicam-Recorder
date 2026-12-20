@@ -1,11 +1,11 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Codes, formatBytes, formatDateTime, formatDuration } from '@multicam/shared';
 import { api, errorMessage, isApiError } from '../../services/api';
 import { Text, Banner, Loading, Muted } from '../../ui/components';
-import { colors, font, type } from '../../ui/theme';
+import { colors, font, type, themedStyles } from '../../ui/theme';
 import type { AppScreenProps } from '../../navigation/types';
 
 function Player({ uri }: { uri: string }) {
@@ -18,7 +18,7 @@ function Player({ uri }: { uri: string }) {
 
 /** Xem clip trong ứng dụng: URL có chữ ký từ get_video, hoặc file cục bộ của máy Remote. */
 export function PlayerScreen({ route, navigation }: AppScreenProps<'Player'>) {
-  const { videoId, uri } = route.params;
+  const { videoId, uri, local } = route.params;
   const queryClient = useQueryClient();
   const detail = useQuery({
     queryKey: ['video', videoId],
@@ -37,6 +37,25 @@ export function PlayerScreen({ route, navigation }: AppScreenProps<'Player'>) {
     return (
       <View style={styles.container}>
         <Player uri={uri} />
+        {local ? (
+          <View style={{ padding: 16, gap: 4 }}>
+            <Text style={{ color: colors.onMedia, ...type(600), fontSize: 17 }}>{local.camera_name}</Text>
+            <Muted style={styles.meta}>
+              {[
+                local.duration_ms ? formatDuration(local.duration_ms) : null,
+                formatBytes(local.size),
+                local.resolution && local.resolution !== 'unknown' ? local.resolution : null,
+                local.fps ? `${local.fps} fps` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </Muted>
+            <Muted style={styles.meta}>
+              {formatDateTime(local.recorded_at)} · {local.session_id ? `Phiên ${local.session_id}` : 'Quay lẻ'}
+            </Muted>
+            <Muted style={styles.meta}>{local.uploaded ? 'Trên máy · đã tải lên' : 'Trên máy · chưa tải lên'}</Muted>
+          </View>
+        ) : null}
       </View>
     );
   }
@@ -68,8 +87,8 @@ export function PlayerScreen({ route, navigation }: AppScreenProps<'Player'>) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   container: { flex: 1, backgroundColor: colors.media },
   video: { width: '100%', aspectRatio: 16 / 9, backgroundColor: colors.media },
   meta: { color: colors.onMediaMuted, fontVariant: font.tabular },
-});
+}));

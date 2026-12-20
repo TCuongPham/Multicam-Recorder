@@ -25,6 +25,7 @@ import { sha256, signPath, verifySignedPath } from '../lib/security';
 import { auth, requireAuth, requireController, type AuthContext } from '../middleware/auth';
 import { makeThumbnail, probeVideo, removeFiles } from '../services/media';
 import { controllerIds, notifyUsers } from '../services/push';
+import { describeDevice } from '../services/roomAlerts';
 
 export const videosRouter = Router();
 
@@ -304,7 +305,7 @@ videosRouter.post('/videos/uploads/:upload_id/complete', requireAuth, async (req
   const secs = Math.round(durationMs / 1000);
   notifyUsers(await controllerIds(), {
     title: video.sessionId ? `Phiên ${video.sessionId}: clip mới` : 'Clip mới',
-    body: `${video.cameraName} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`,
+    body: `${await describeDevice(video.deviceId, video.cameraName)} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`,
     tag: video.sessionId ? `session:${video.sessionId}` : `video:${video.id}`,
     url: '/library',
   });

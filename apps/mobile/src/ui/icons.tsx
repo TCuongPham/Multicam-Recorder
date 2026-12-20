@@ -26,7 +26,8 @@ export type IconName =
   | 'key'
   | 'maximize'
   | 'select-all'
-  | 'bell';
+  | 'bell'
+  | 'moon';
 
 /** Bộ biểu tượng nét mảnh (viewBox 24, nét 1.75). */
 export function Icon({
@@ -217,6 +218,9 @@ export function Icon({
           <Path d="M10 20.5a2 2 0 0 0 4 0" {...s} />
         </>
       );
+      break;
+    case 'moon':
+      body = <Path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" {...s} />;
       break;
     case 'select-all':
       body = (

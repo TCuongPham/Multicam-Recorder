@@ -1,24 +1,21 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import webpush from 'web-push';
+import type { NotifyMessage } from '@multicam/shared';
 import { prisma } from '../db';
 import { env } from '../env';
+import { emitNotify, isAppActive } from './realtime';
 
 /**
  * Push notification:
  * - Web Push (chuẩn VAPID) cho trình duyệt: khóa VAPID tự sinh lần đầu và lưu ở storage/vapid.json.
  * - Expo Push cho app di động: gửi tới https://exp.host (server cần Internet; app cần cấu hình EAS + FCM/APNs).
+ * - Socket 'notify': app đang chạy tự hiện thông báo cục bộ (không cần Internet / Firebase / APNs).
+ *   App đang mở trên màn hình thì không gửi Expo Push nữa để không bị trùng.
  * Gửi lỗi không bao giờ làm hỏng API gọi nó; địa chỉ đã hết hạn (404/410, DeviceNotRegistered) bị xóa.
  */
 
-export interface PushMessage {
-  title: string;
-  body: string;
-  /** Thông báo cùng tag thay thế nhau (vd. cùng một phiên quay). */
-  tag?: string;
-  /** Trang mở khi bấm vào thông báo (web), vd. /library. */
-  url?: string;
-}
+export type PushMessage = NotifyMessage;
 
 interface VapidKeys {
   publicKey: string;
@@ -61,7 +58,8 @@ async function sendWeb(sub: { id: string; endpoint: string; p256dh: string | nul
   }
 }
 
-async function sendExpo(subs: { id: string; endpoint: string }[], msg: PushMessage) {
+async function sendExpo(all: { id: string; endpoint: string; deviceId: string | null }[], msg: PushMessage) {
+  const subs = all.filter((s) => !isAppActive(s.deviceId));
   if (!subs.length) return;
   try {
     const res = await fetch('https://exp.host/--/api/v2/push/send', {
@@ -86,6 +84,7 @@ async function sendExpo(subs: { id: string; endpoint: string }[], msg: PushMessa
 /** Gửi tới mọi thiết bị đã bật thông báo của các tài khoản (trừ thiết bị gây ra sự kiện nếu có). */
 export function notifyUsers(userIds: string[], msg: PushMessage, opts: { exceptDeviceId?: string | null } = {}) {
   if (!userIds.length) return;
+  emitNotify({ userIds: [...new Set(userIds)], exceptDeviceId: opts.exceptDeviceId }, msg);
   void (async () => {
     const subs = await prisma.pushSubscription.findMany({ where: { userId: { in: [...new Set(userIds)] } } });
     const targets = subs.filter((s) => !opts.exceptDeviceId || s.deviceId !== opts.exceptDeviceId);
@@ -97,6 +96,7 @@ export function notifyUsers(userIds: string[], msg: PushMessage, opts: { exceptD
 /** Gửi tới chủ các thiết bị (máy Remote). */
 export function notifyDevices(deviceIds: string[], msg: PushMessage) {
   if (!deviceIds.length) return;
+  emitNotify({ deviceIds }, msg);
   void (async () => {
     const subs = await prisma.pushSubscription.findMany({ where: { deviceId: { in: deviceIds } } });
     await Promise.all(subs.filter((s) => s.kind === 'web').map((s) => sendWeb(s, msg)));

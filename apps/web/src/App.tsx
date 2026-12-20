@@ -8,7 +8,8 @@ import { RoomPage } from './pages/RoomPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { useOnline, useSession } from './lib/session';
 import { Avatar } from './components/ui';
-import { Logo } from './components/icons';
+import { IconMoon, IconSun, Logo } from './components/icons';
+import { useTheme } from './lib/theme';
 import type { RemoteRuntime } from './lib/remoteRuntime';
 
 function RecordingDot({ runtime }: { runtime: RemoteRuntime }) {
@@ -46,6 +47,7 @@ function Shell() {
           <NavLink to="/settings">Cài đặt</NavLink>
         </nav>
         {!online ? <span className="offline-pill">Ngoại tuyến</span> : null}
+        <ThemeToggle />
         <Link to="/settings" className="user-chip" title="Tài khoản">
           <Avatar src={session.user.avatar_url} name={`${session.user.last_name} ${session.user.first_name}`} size={28} />
           <span className="user-chip-name">{session.user.first_name}</span>
@@ -55,6 +57,23 @@ function Shell() {
         <Outlet />
       </main>
     </div>
+  );
+}
+
+/** Nút đổi nhanh sáng ↔ tối ở thanh trên (chọn "Theo hệ thống" trong Cài đặt). */
+function ThemeToggle() {
+  const { resolved, setPref } = useTheme();
+  const next = resolved === 'dark' ? 'light' : 'dark';
+  return (
+    <button
+      type="button"
+      className="btn btn-ghost theme-toggle"
+      title={next === 'light' ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối'}
+      aria-label={next === 'light' ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối'}
+      onClick={() => setPref(next)}
+    >
+      {resolved === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
+    </button>
   );
 }
 
