@@ -314,8 +314,9 @@ Có hai đường, chạy song song:
 
 ## Giao diện sáng / tối
 
-- Web: nút mặt trời/mặt trăng ở thanh trên, hoặc Cài đặt → Giao diện (Theo hệ thống / Sáng / Tối). Lưu trong trình duyệt (`localStorage ui.theme`), không đồng bộ với app.
-- App: Cài đặt → Giao diện. Đổi ngay không cần mở lại app: bảng màu được ghi đè tại chỗ và StyleSheet tạo bằng `themedStyles()` (ui/theme.ts) tự tạo lại, cây màn hình dựng lại rồi quay về tab Cài đặt.
+- Chỉ có bật/tắt chế độ tối (mặc định bật), không theo giao diện hệ thống.
+- Web: nút mặt trời/mặt trăng ở thanh trên, hoặc công tắc Cài đặt → Chế độ tối. Lưu trong trình duyệt (`localStorage ui.theme`), không đồng bộ với app.
+- App: công tắc Cài đặt → Chế độ tối. Đổi ngay không cần mở lại app: bảng màu được ghi đè tại chỗ và StyleSheet tạo bằng `themedStyles()` (ui/theme.ts) tự tạo lại, cây màn hình dựng lại rồi quay về tab Cài đặt.
 
 ## Ghi chú về đặc tả
 

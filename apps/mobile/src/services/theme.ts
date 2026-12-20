@@ -1,25 +1,23 @@
-import { Appearance } from 'react-native';
 import { Emitter } from '@multicam/shared';
-import { applyScheme, getScheme, resolveScheme, type ColorScheme, type ThemePref } from '../ui/theme';
+import { applyScheme, getScheme, type ColorScheme } from '../ui/theme';
 import { kv } from './storage';
 
 /**
- * Chế độ sáng/tối của app: theo hệ thống, sáng hoặc tối. Lưu trên máy (không đồng bộ với web).
+ * Chế độ tối bật/tắt (mặc định bật). Lưu trên máy, không đồng bộ với web, không theo hệ thống.
  * Đổi chế độ: ghi đè bảng màu tại chỗ + App dựng lại cây màn hình (key theo scheme).
  */
 const KEY = 'ui.theme';
 
 export interface ThemeState {
-  pref: ThemePref;
   scheme: ColorScheme;
 }
 
-let state: ThemeState = { pref: 'system', scheme: getScheme() };
+let state: ThemeState = { scheme: getScheme() };
 const emitter = new Emitter<ThemeState>();
 
-function update(pref: ThemePref) {
-  applyScheme(resolveScheme(pref));
-  state = { pref, scheme: getScheme() };
+function update(next: ColorScheme) {
+  applyScheme(next);
+  state = { scheme: getScheme() };
   emitter.emit(state);
 }
 
@@ -34,10 +32,7 @@ export function loadTheme(): Promise<void> {
   if (!loaded) {
     loaded = (async () => {
       const v = await kv.get(KEY).catch(() => null);
-      update(v === 'light' || v === 'dark' ? v : 'system');
-      Appearance.addChangeListener(() => {
-        if (state.pref === 'system') update('system');
-      });
+      update(v === 'light' ? 'light' : 'dark');
     })();
   }
   return loaded;
@@ -51,9 +46,9 @@ export function consumeReturnToSettings(): boolean {
   return v;
 }
 
-export async function setThemePref(pref: ThemePref): Promise<void> {
-  returnToSettings = resolveScheme(pref) !== getScheme();
-  update(pref);
-  if (pref === 'system') await kv.remove(KEY);
-  else await kv.set(KEY, pref);
+export async function setDarkMode(on: boolean): Promise<void> {
+  const next: ColorScheme = on ? 'dark' : 'light';
+  returnToSettings = next !== getScheme();
+  update(next);
+  await kv.set(KEY, next);
 }

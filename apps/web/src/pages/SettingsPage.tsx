@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, Codes, MAX_AVATAR_BYTES, cameraNameSchema, changePasswordSchema, fieldErrors, updateProfileSchema } from '@multicam/shared';
 import { IconBell, IconMoon, IconPencil, IconTrash } from '../components/icons';
-import { useTheme, type ThemePref } from '../lib/theme';
+import { useTheme } from '../lib/theme';
 import { Avatar, Banner, Field, Modal, errorText, idle } from '../components/ui';
 import { api, deviceName } from '../lib/platform';
 import { disablePush, enablePush, isPushEnabled, pushSupported } from '../lib/push';
@@ -210,29 +210,19 @@ function CameraNameCard() {
   );
 }
 
-// ---------- Giao diện sáng / tối ----------
+// ---------- Chế độ tối ----------
 function ThemeCard() {
-  const { pref, setPref } = useTheme();
-  const options: [ThemePref, string][] = [
-    ['system', 'Theo hệ thống'],
-    ['light', 'Sáng'],
-    ['dark', 'Tối'],
-  ];
+  const { theme, setTheme } = useTheme();
+  const dark = theme === 'dark';
   return (
     <section className="card">
       <div className="setting-row">
         <IconMoon size={20} />
         <div className="text">
-          <strong>Giao diện</strong>
+          <strong>Chế độ tối</strong>
           <div className="muted small">Chỉ áp dụng cho trình duyệt này</div>
         </div>
-      </div>
-      <div className="tabs theme-choice" role="radiogroup" aria-label="Giao diện">
-        {options.map(([value, label]) => (
-          <button key={value} type="button" role="radio" aria-checked={pref === value} className={pref === value ? 'active' : ''} onClick={() => setPref(value)}>
-            {label}
-          </button>
-        ))}
+        <button className={`switch ${dark ? 'on' : ''}`} role="switch" aria-checked={dark} aria-label="Chế độ tối" onClick={() => setTheme(dark ? 'light' : 'dark')} />
       </div>
     </section>
   );

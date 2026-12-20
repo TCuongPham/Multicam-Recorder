@@ -35,7 +35,7 @@
   font-family: 'Be Vietnam Pro', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-/* Chế độ màu: data-theme="light" | "dark" do người dùng chọn; không có thì theo hệ thống. */
+/* Chế độ màu: mặc định tối; data-theme="light" khi người dùng tắt chế độ tối. */
 :root[data-theme='light'] {
     --bg: #f4f5fa;
     --surface: #ffffff;
@@ -65,38 +65,6 @@
     --shadow-lg: 0 2px 4px rgba(20, 24, 40, 0.05), 0 20px 44px -16px rgba(20, 24, 40, 0.24);
     --glow: 0 8px 20px -8px rgba(85, 98, 232, 0.5);
     color-scheme: light;
-}
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme='dark']) {
-    --bg: #f4f5fa;
-    --surface: #ffffff;
-    --surface-2: #f0f2f8;
-    --surface-3: #e6e9f2;
-    --border: rgba(20, 24, 40, 0.08);
-    --border-strong: rgba(20, 24, 40, 0.16);
-    --text: #171a23;
-    --muted: #5c6375;
-    --accent: #4b57d6;
-    --accent-ink: #ffffff;
-    --accent-soft: #e8eafd;
-    --primary: #5562e8;
-    --primary-2: #6672f2;
-    --primary-pressed: #4652d9;
-    --teal: #2a9d8f;
-    --rec: #d9434e;
-    --rec-solid: #e5484d;
-    --rec-soft: rgba(217, 67, 78, 0.08);
-    --warn: #b7791f;
-    --ok: #1f9d6a;
-    --overlay: rgba(23, 26, 35, 0.38);
-    --bubble-1: rgba(95, 108, 240, 0.16);
-    --bubble-2: rgba(42, 157, 143, 0.12);
-    --shadow-sm: 0 1px 2px rgba(20, 24, 40, 0.06), 0 4px 12px -6px rgba(20, 24, 40, 0.12);
-    --shadow: 0 1px 2px rgba(20, 24, 40, 0.05), 0 10px 26px -12px rgba(20, 24, 40, 0.18);
-    --shadow-lg: 0 2px 4px rgba(20, 24, 40, 0.05), 0 20px 44px -16px rgba(20, 24, 40, 0.24);
-    --glow: 0 8px 20px -8px rgba(85, 98, 232, 0.5);
-    color-scheme: light;
-  }
 }
 
 * {
@@ -1623,5 +1591,3 @@ h2 {
 .notify-target { margin: 10px 0 0; line-height: 1.55; }
 
 .theme-toggle { width: 34px; height: 34px; padding: 0; display: inline-grid; place-items: center; border-radius: var(--pill); }
-.theme-choice { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
-.theme-choice button { flex: 1 1 0; min-width: 90px; }

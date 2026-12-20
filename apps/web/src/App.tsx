@@ -60,19 +60,19 @@ function Shell() {
   );
 }
 
-/** Nút đổi nhanh sáng ↔ tối ở thanh trên (chọn "Theo hệ thống" trong Cài đặt). */
+/** Nút bật/tắt chế độ tối ở thanh trên (giống công tắc trong Cài đặt). */
 function ThemeToggle() {
-  const { resolved, setPref } = useTheme();
-  const next = resolved === 'dark' ? 'light' : 'dark';
+  const { theme, setTheme } = useTheme();
+  const next = theme === 'dark' ? 'light' : 'dark';
   return (
     <button
       type="button"
       className="btn btn-ghost theme-toggle"
       title={next === 'light' ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối'}
       aria-label={next === 'light' ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối'}
-      onClick={() => setPref(next)}
+      onClick={() => setTheme(next)}
     >
-      {resolved === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
+      {theme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
     </button>
   );
 }

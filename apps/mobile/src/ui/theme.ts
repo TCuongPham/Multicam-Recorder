@@ -1,8 +1,8 @@
-import { Appearance, Platform, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 
 /**
  * Bảng màu dùng chung với bản web: nền xanh than dịu, điểm nhấn chàm (indigo) + xanh ngọc (teal).
- * Chế độ sáng/tối: theo hệ thống hoặc theo lựa chọn trong Cài đặt (services/theme.ts), đổi ngay khi đang chạy.
+ * Chế độ tối bật/tắt trong Cài đặt (services/theme.ts), đổi ngay khi đang chạy. Mặc định: tối.
  */
 const dark = {
   bg: '#0E1015',
@@ -57,8 +57,6 @@ const light: typeof dark = {
 };
 
 export type ColorScheme = 'light' | 'dark';
-/** Lựa chọn trong Cài đặt: theo hệ thống, sáng, tối (lưu trên máy, không đồng bộ với web). */
-export type ThemePref = 'system' | ColorScheme;
 
 /** Màu nền nhạt cho nhãn/biểu ngữ: cùng tông, độ phủ thấp. */
 const tint = (hex: string, alpha: number) =>
@@ -93,10 +91,8 @@ function build(s: ColorScheme) {
   };
 }
 
-const systemScheme = (): ColorScheme => (Appearance.getColorScheme() === 'light' ? 'light' : 'dark');
-
 /** Chế độ đang hiển thị. Đọc lúc render (giá trị đổi khi người dùng chọn chế độ khác). */
-export let scheme: ColorScheme = systemScheme();
+export let scheme: ColorScheme = 'dark';
 /** Bảng màu hiện tại — cùng một object, được ghi đè tại chỗ khi đổi chế độ. */
 export const colors = build(scheme);
 /** Tăng mỗi lần đổi chế độ: StyleSheet tạo bằng themedStyles() tự tạo lại. */
@@ -113,10 +109,6 @@ export function applyScheme(next: ColorScheme): boolean {
   Object.assign(colors, build(next));
   version++;
   return true;
-}
-
-export function resolveScheme(pref: ThemePref): ColorScheme {
-  return pref === 'system' ? systemScheme() : pref;
 }
 
 /**

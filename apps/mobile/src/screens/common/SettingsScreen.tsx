@@ -15,7 +15,7 @@ import { resolveCameraName } from '../../services/recorder';
 import { renameCamera } from '../../services/device';
 import { AvatarTooLargeError, refreshMe, removeAvatar, saveProfile, uploadAvatar } from '../../services/profile';
 import { disablePush, enablePush, isPushEnabled } from '../../services/push';
-import { setThemePref, themeStore } from '../../services/theme';
+import { setDarkMode, themeStore } from '../../services/theme';
 import { firstIssue } from '../../validation';
 import {
   Avatar,
@@ -353,20 +353,19 @@ export function SettingsScreen() {
       ) : null}
 
       {/* ----- Giao diện ----- */}
-      <Card style={{ gap: spacing.sm }}>
+      <Card>
         <Row style={{ gap: spacing.md }}>
           <Icon name="moon" size={20} color={colors.text} />
-          <Text style={[styles.actionText, { flex: 1 }]}>Giao diện</Text>
+          <Text style={[styles.actionText, { flex: 1 }]}>Chế độ tối</Text>
+          <Switch
+            value={theme.scheme === 'dark'}
+            onValueChange={(on) => void setDarkMode(on)}
+            trackColor={{ false: colors.surface3, true: colors.primary }}
+            thumbColor="#FFFFFF"
+            ios_backgroundColor={colors.surface3}
+            accessibilityLabel="Chế độ tối"
+          />
         </Row>
-        <Segmented
-          items={[
-            ['system', 'Theo hệ thống'],
-            ['light', 'Sáng'],
-            ['dark', 'Tối'],
-          ] as const}
-          value={theme.pref}
-          onChange={(v) => void setThemePref(v)}
-        />
       </Card>
 
       {/* ----- Thông báo ----- */}
