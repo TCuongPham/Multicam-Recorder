@@ -389,6 +389,38 @@ export function useRoomConfig(api: ApiClient, roomId: string | null, room: SyncR
 }
 
 /**
+ * Số máy tối đa của phòng (ô chọn trong màn Điều khiển). Đổi là gửi ngay; lỗi thì quay về giá trị của server.
+ * Không chọn được số nhỏ hơn số máy đang ở trong phòng (minimum).
+ */
+export function useRoomMaxMembers(api: ApiClient, roomId: string | null, room: SyncRoomResult['room'] | null, memberCount: number) {
+  const [pending, setPending] = useState<number | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const server = room && room.room_id === roomId ? room.max_members : null;
+
+  // Server đã nhận giá trị mới → bỏ giá trị tạm.
+  useEffect(() => {
+    if (pending !== null && server === pending) setPending(null);
+  }, [server, pending]);
+
+  const setMaxMembers = useCallback(
+    async (n: number) => {
+      if (!roomId) return;
+      setPending(n);
+      setError(null);
+      try {
+        await api.setRoomSettings(roomId, { max_members: n });
+      } catch (e) {
+        setPending(null);
+        setError(e);
+      }
+    },
+    [api, roomId],
+  );
+
+  return { maxMembers: pending ?? server, minimum: Math.max(1, memberCount), setMaxMembers, error };
+}
+
+/**
  * Đồng hồ phiên quay của Controller: dừng ở đúng giới hạn thời gian và tự gọi stop_recording
  * khi hết giờ (các máy Remote cũng tự dừng ở cùng thời điểm), không chạy tiếp tới khi bấm Dừng.
  */

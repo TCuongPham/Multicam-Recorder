@@ -321,6 +321,7 @@ Có hai đường, chạy song song:
 ## Ghi chú về đặc tả
 
 - **Lật camera:** tài liệu mâu thuẫn. Danh sách 15 chức năng ghi "Controller điều khiển được việc này", còn phần chức năng bên lề ghi "Controller không điều khiển được". Bản này làm cả hai: máy Remote luôn tự lật được, và có thêm API mở rộng `POST /rooms/{room_id}/camera` (ngoài 28 API) để Controller ra lệnh lật.
+- **Số máy tối đa:** `create_room` nhận `max_members` (mặc định 8, tối đa 32). Màn Điều khiển (web và app) có ô "Số máy tối đa" để đổi bất cứ lúc nào qua API mở rộng `POST /rooms/{room_id}/settings`; không giảm được dưới số máy đang trong phòng. Giá trị chọn lần trước được dùng khi tạo phòng mới.
 - **Kiểu dữ liệu response:** giữ nguyên như ví dụ JSON trong tài liệu, kể cả các chỗ trả số dạng chuỗi (`"next_sync_in": "3"`, `"battery_level": "87"`).
 - **Mã xác thực:** đặc tả cho phép trả mã trong response. Server còn in mã ra log để mô phỏng việc gửi email/SMS.
 - **Lỗi không có mã riêng:** sai mật khẩu trả `1004` kèm `data.field = "password"`; tài khoản bị khóa trả `1009`; start khi không có máy nào online trả `9994`.

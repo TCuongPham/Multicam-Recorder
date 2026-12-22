@@ -4,6 +4,8 @@ import {
   Codes,
   ONLINE_TIMEOUT_MS,
   createRoomSchema,
+  DEFAULT_ROOM_MEMBERS,
+  roomSettingsSchema,
   joinRoomSchema,
   kickMemberSchema,
   leaveRoomSchema,
@@ -119,7 +121,7 @@ roomsRouter.post('/rooms', requireController, async (req, res) => {
         name: body.room_name || `Buoi quay ${p(now.getDate())}/${p(now.getMonth() + 1)}`,
         inviteCode: await uniqueInviteCode(),
         inviteExpiresAt,
-        maxMembers: body.max_members ?? 8,
+        maxMembers: body.max_members ?? DEFAULT_ROOM_MEMBERS,
       },
     });
   } else if (room.inviteExpiresAt < new Date()) {
@@ -134,6 +136,7 @@ roomsRouter.post('/rooms', requireController, async (req, res) => {
     expires_at: room.inviteExpiresAt.toISOString(),
     created_at: room.createdAt.toISOString(),
     status: room.status,
+    max_members: room.maxMembers,
     members: members.map(memberBrief),
   });
 });
@@ -375,6 +378,7 @@ roomsRouter.get('/rooms/:room_id/sync', requireController, async (req, res) => {
       session_id: room.currentSessionId,
       started_at: iso(session?.startedAt),
       invite_code: room.inviteCode,
+      max_members: room.maxMembers,
       // Đang quay: cấu hình của phiên (có max_duration để Controller tự dừng đúng giờ).
       config: parseConfig(session?.config ?? room.config),
     },
@@ -485,6 +489,17 @@ roomsRouter.post('/rooms/:room_id/config', requireController, async (req, res) =
     pushCommand(m.deviceId, { command_id: newId('cfg', 10), type: 'set_config', payload: config, issued_at: issuedAt });
   }
   send(res, { config });
+});
+
+// Mở rộng: Controller đổi số máy tối đa. Không được nhỏ hơn số máy đang ở trong phòng.
+roomsRouter.post('/rooms/:room_id/settings', requireController, async (req, res) => {
+  const room = await ownedRoom(req);
+  const body = parse(roomSettingsSchema, req.body);
+  const count = await prisma.roomMember.count({ where: { roomId: room.id, leftAt: null } });
+  if (body.max_members < count) throw fail(Codes.PARAM_VALUE_INVALID, { field: 'max_members', min: count });
+  await prisma.room.update({ where: { id: room.id }, data: { maxMembers: body.max_members } });
+  await bumpRevision(room.id);
+  send(res, { max_members: body.max_members });
 });
 
 // Mở rộng: Controller ra lệnh lật camera trước/sau cho máy Remote (không cho lật khi đang quay).

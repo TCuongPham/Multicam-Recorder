@@ -3,6 +3,7 @@ import type {
   ChangePasswordInput,
   CheckVerifyCodeInput,
   CreateRoomInput,
+  RoomSettingsInput,
   ForgotPasswordInput,
   GetVerifyCodeInput,
   InitUploadInput,
@@ -291,6 +292,7 @@ export class ApiClient {
   kickMember = (roomId: string, memberId: string, reason?: string) =>
     this.data<KickResult>('DELETE', `/rooms/${roomId}/members/${memberId}`, { body: { reason } });
   leaveRoom = (roomId: string, device_id: string) => this.data<LeaveResult>('POST', `/rooms/${roomId}/leave`, { body: { device_id } });
+  setRoomSettings = (roomId: string, body: RoomSettingsInput) => this.data<{ max_members: number }>('POST', `/rooms/${roomId}/settings`, { body });
   closeRoom = (roomId: string) => this.data<CloseRoomResult>('DELETE', `/rooms/${roomId}`);
 
   // ---------- C. Đồng bộ và điều khiển ----------

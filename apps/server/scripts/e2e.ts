@@ -131,6 +131,13 @@ async function main() {
   ok(joined.member_id.startsWith('mb_'), 'join_room thành công');
   const members = await ctrl.getRoomMembers(room.room_id);
   ok(members.total === '1' && members.members[0].camera_name === 'Cam Trai', 'get_room_members');
+  // Số máy tối đa (mở rộng): mặc định 8, đổi được 1–32, không thấp hơn số máy đang trong phòng.
+  ok(room.max_members === 8, 'create_room: mặc định tối đa 8 máy');
+  await expectCode(remote.setRoomSettings(room.room_id, { max_members: 4 }), Codes.NOT_ACCESS, 'Remote đổi số máy tối đa');
+  await expectCode(ctrl.setRoomSettings(room.room_id, { max_members: 33 }), Codes.PARAM_VALUE_INVALID, 'số máy tối đa quá 32');
+  await ctrl.setRoomSettings(room.room_id, { max_members: 1 });
+  ok((await ctrl.syncRoom(room.room_id)).room.max_members === 1, 'đổi số máy tối đa → sync_room thấy giá trị mới');
+  await ctrl.setRoomSettings(room.room_id, { max_members: 8 });
 
   // ---------- C. Đồng bộ ----------
   console.log('C. Đồng bộ và điều khiển quay');

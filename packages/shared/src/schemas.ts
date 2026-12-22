@@ -80,9 +80,18 @@ export const deleteAccountSchema = z.object({
 });
 
 // ---------- B. Phòng ----------
+/** Số máy Remote tối đa trong một phòng (mặc định 8). */
+export const MAX_ROOM_MEMBERS = 32;
+export const DEFAULT_ROOM_MEMBERS = 8;
+
 export const createRoomSchema = z.object({
   room_name: z.string().trim().max(60).optional(),
-  max_members: z.coerce.number().int().min(1).max(32).optional(),
+  max_members: z.coerce.number().int().min(1).max(MAX_ROOM_MEMBERS).optional(),
+});
+
+/** Mở rộng: Controller đổi số máy tối đa của phòng đang mở. */
+export const roomSettingsSchema = z.object({
+  max_members: z.coerce.number().int().min(1).max(MAX_ROOM_MEMBERS),
 });
 
 export const joinRoomSchema = z.object({
@@ -210,6 +219,7 @@ export type CheckVerifyCodeInput = z.infer<typeof checkVerifyCodeSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type CreateRoomInput = z.input<typeof createRoomSchema>;
+export type RoomSettingsInput = z.input<typeof roomSettingsSchema>;
 export type JoinRoomInput = z.input<typeof joinRoomSchema>;
 export type SyncDeviceInput = z.input<typeof syncDeviceSchema>;
 export type RecordingConfig = z.infer<typeof recordingConfigSchema>;

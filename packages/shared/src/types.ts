@@ -78,6 +78,8 @@ export interface CreateRoomResult {
   expires_at: string;
   created_at: string;
   status: RoomStatus;
+  /** Số máy Remote tối đa (1–32). */
+  max_members: number;
   members: RoomMemberBrief[];
 }
 
@@ -179,6 +181,8 @@ export interface SyncRoomResult {
     session_id: string | null;
     started_at: string | null;
     invite_code: string;
+    /** Số máy Remote tối đa (1–32). */
+    max_members: number;
     /** Cấu hình đang chọn của phòng (đang quay thì là cấu hình của phiên đó). */
     config?: RoomConfig | null;
   };

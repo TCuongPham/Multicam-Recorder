@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
-import { Codes, MAX_RECORDING_SECONDS, formatBytes, formatDuration, readCache, uuid, writeCache, type CreateRoomResult, type StopRecordingResult } from '@multicam/shared';
-import { useNow, useRoomConfig, useRoomController, useSessionClock, useSessionSummary, useStore, type MemberView, type SummaryRow } from '@multicam/shared/react';
+import { Codes, DEFAULT_ROOM_MEMBERS, MAX_RECORDING_SECONDS, MAX_ROOM_MEMBERS, formatBytes, formatDuration, readCache, uuid, writeCache, type CreateRoomResult, type StopRecordingResult } from '@multicam/shared';
+import { useNow, useRoomConfig, useRoomController, useRoomMaxMembers, useSessionClock, useSessionSummary, useStore, type MemberView, type SummaryRow } from '@multicam/shared/react';
 import { api, errorMessage, isApiError } from '../../services/api';
 import { roomChanged } from '../../services/runtime';
 import { previewStore, usePreviewFrame } from '../../services/previews';
@@ -33,6 +33,12 @@ import { colors, elevation, font, radius, spacing, type, themedStyles } from '..
 
 const RESOLUTIONS = ['1280x720', '1920x1080', '3840x2160'] as const;
 const FPS_OPTIONS = [24, 30, 60] as const;
+/** Số máy tối đa chọn lần trước: dùng khi tạo phòng mới. */
+const MAX_MEMBERS_KEY = 'room.maxMembers';
+async function savedMaxMembers(): Promise<number> {
+  const n = Number(await kv.get(MAX_MEMBERS_KEY).catch(() => null));
+  return Number.isInteger(n) && n >= 1 && n <= MAX_ROOM_MEMBERS ? n : DEFAULT_ROOM_MEMBERS;
+}
 const PAGE_SIZE = 6;
 /** Khung xem trước cũ hơn mức này coi như mất hình. */
 const FRAME_STALE_MS = 5000;
@@ -402,7 +408,7 @@ export function RoomScreen() {
     setOpening(true);
     setOpenError(null);
     try {
-      const r = await api.createRoom({});
+      const r = await api.createRoom({ max_members: await savedMaxMembers() });
       setRoom(r);
       setClosed(null);
     } catch (e) {
@@ -431,6 +437,12 @@ export function RoomScreen() {
   const members = view.members;
   // Đổi độ phân giải / fps / giới hạn → máy Remote cập nhật ngay, kể cả khi chưa quay.
   const { config, setConfig } = useRoomConfig(api, roomId, view.room);
+  const limit = useRoomMaxMembers(api, roomId, view.room, members.length);
+  const maxMembers = limit.maxMembers ?? room?.max_members ?? DEFAULT_ROOM_MEMBERS;
+  const changeMaxMembers = (n: number) => {
+    void kv.set(MAX_MEMBERS_KEY, String(n)).catch(() => undefined);
+    void limit.setMaxMembers(n);
+  };
   const maxDuration = maxDurationText ?? (config.max_duration ? String(config.max_duration) : ''); // trống = không giới hạn
 
   // Socket báo phòng thay đổi → làm mới ngay, không chờ nhịp sync.
@@ -729,6 +741,21 @@ export function RoomScreen() {
           placeholder="Không giới hạn"
           editable={!isRecording}
         />
+        <Row style={{ justifyContent: 'space-between' }}>
+          <View style={{ flex: 1 }}>
+            <Muted>Số máy tối đa</Muted>
+            {/* Không giảm được dưới số máy đang ở trong phòng. */}
+            {members.length > 0 && maxMembers <= limit.minimum ? (
+              <Muted style={{ fontSize: 12 }}>Đang có {members.length} máy trong phòng</Muted>
+            ) : null}
+          </View>
+          <Row style={{ gap: spacing.sm }}>
+            <IconButton icon="minus" label="Giảm số máy tối đa" size={34} disabled={maxMembers <= limit.minimum} onPress={() => changeMaxMembers(maxMembers - 1)} />
+            <Text style={styles.stepperValue}>{maxMembers}</Text>
+            <IconButton icon="plus" label="Tăng số máy tối đa" size={34} disabled={maxMembers >= MAX_ROOM_MEMBERS} onPress={() => changeMaxMembers(maxMembers + 1)} />
+          </Row>
+        </Row>
+        {limit.error ? <Banner kind="warning">{errorMessage(limit.error)}</Banner> : null}
         <Row style={{ marginTop: spacing.xs }}>
           {isRecording ? (
             <Button
@@ -770,7 +797,7 @@ export function RoomScreen() {
         <Row style={{ gap: spacing.sm, flex: 1 }}>
           <SectionTitle>Camera</SectionTitle>
           <Muted style={{ fontVariant: font.tabular }}>
-            {onlineCount}/{members.length} trực tuyến
+            {onlineCount}/{members.length} trực tuyến · tối đa {maxMembers}
           </Muted>
         </Row>
         {pageCount > 1 ? (
@@ -840,6 +867,7 @@ const styles = themedStyles(() => ({
   sessionRecText: { color: colors.onMedia, ...type(600), fontVariant: font.tabular, fontSize: 13 },
   recGlyph: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primaryInk },
   stopGlyph: { width: 10, height: 10, borderRadius: 2, backgroundColor: colors.dangerInk },
+  stepperValue: { minWidth: 28, textAlign: 'center', color: colors.text, fontSize: 16, fontVariant: font.tabular, ...type(600) },
   pageText: { color: colors.text, fontVariant: font.tabular, minWidth: 36, textAlign: 'center', fontSize: 13 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   tile: {

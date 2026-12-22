@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
-import { ApiError, Codes, MAX_RECORDING_SECONDS, connectRealtime, formatBytes, formatDuration, uuid, type PreviewFrame, type StopRecordingResult } from '@multicam/shared';
-import { useNow, useRoomConfig, useRoomController, useSessionClock, useSessionSummary, type MemberView, type SummaryRow } from '@multicam/shared/react';
+import { ApiError, Codes, DEFAULT_ROOM_MEMBERS, MAX_RECORDING_SECONDS, MAX_ROOM_MEMBERS, connectRealtime, formatBytes, formatDuration, uuid, type PreviewFrame, type StopRecordingResult } from '@multicam/shared';
+import { useNow, useRoomConfig, useRoomController, useRoomMaxMembers, useSessionClock, useSessionSummary, type MemberView, type SummaryRow } from '@multicam/shared/react';
 import { IconBattery, IconCamera, IconCameraOff, IconChevronLeft, IconChevronRight, IconExpand, IconFlip, IconStop, IconStorage, IconUserMinus } from '../components/icons';
 import { Banner, EmptyState, Modal, ProgressBar, errorText, useConfirm, useOneShot } from '../components/ui';
 import { api } from '../lib/platform';
@@ -10,6 +10,12 @@ import { api } from '../lib/platform';
 const RESOLUTIONS = ['1280x720', '1920x1080', '3840x2160'];
 const PAGE_SIZE = 6;
 const FRAME_STALE_MS = 5000;
+/** Số máy tối đa chọn lần trước: dùng khi tạo phòng mới. */
+const MAX_MEMBERS_KEY = 'room.maxMembers';
+function savedMaxMembers(): number {
+  const n = Number(localStorage.getItem(MAX_MEMBERS_KEY));
+  return Number.isInteger(n) && n >= 1 && n <= MAX_ROOM_MEMBERS ? n : DEFAULT_ROOM_MEMBERS;
+}
 
 type Frames = Record<string, { image: string; at: number }>;
 type PendingFlips = Record<string, { from: string | null; at: number }>;
@@ -30,10 +36,12 @@ export function RoomPage() {
   const [flipAllClass, flipAllAnim] = useOneShot('flip-once', 500);
 
   // Mở màn hình → create_room (đang có phòng mở thì server trả lại phòng cũ).
-  const roomQuery = useQuery({ queryKey: ['create-room'], queryFn: () => api.createRoom({}), enabled: !closed, staleTime: Infinity });
+  const roomQuery = useQuery({ queryKey: ['create-room'], queryFn: () => api.createRoom({ max_members: savedMaxMembers() }), enabled: !closed, staleTime: Infinity });
   const room = roomQuery.data;
   const view = useRoomController(api, room?.room_id ?? null);
   const { config, setConfig } = useRoomConfig(api, room?.room_id ?? null, view.room);
+  const members = useRoomMaxMembers(api, room?.room_id ?? null, view.room, view.members.length);
+  const maxMembers = members.maxMembers ?? room?.max_members ?? DEFAULT_ROOM_MEMBERS;
   /** Nội dung ô "Giới hạn" khi đang gõ (null = hiện theo cấu hình). */
   const [limitText, setLimitText] = useState<string | null>(null);
   const limitTooBig = Number(limitText ?? 0) > MAX_RECORDING_SECONDS;
@@ -204,6 +212,24 @@ export function RoomPage() {
                 ))}
               </select>
             </label>
+            <label className="field compact">
+              <span>Số máy tối đa</span>
+              {/* Không chọn được ít hơn số máy đang ở trong phòng. */}
+              <select
+                value={maxMembers}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  localStorage.setItem(MAX_MEMBERS_KEY, String(n));
+                  void members.setMaxMembers(n);
+                }}
+              >
+                {Array.from({ length: MAX_ROOM_MEMBERS }, (_, i) => i + 1).map((n) => (
+                  <option key={n} value={n} disabled={n < members.minimum}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label className={`field compact ${limitTooBig ? 'has-error' : ''}`}>
               <span>Giới hạn (giây)</span>
               {/* Để trống = không giới hạn. Chỉ nhận chữ số; quá 4 giờ thì báo và gửi đúng mức tối đa. */}
@@ -264,6 +290,7 @@ export function RoomPage() {
           ) : null}
           {status === 'closing' ? <Banner kind="info">Đang đóng phòng…</Banner> : null}
           {error ? <Banner kind="error">{error}</Banner> : null}
+          {members.error ? <Banner kind="error">{errorText(members.error)}</Banner> : null}
         </section>
       </div>
 
@@ -271,7 +298,7 @@ export function RoomPage() {
         <div className="section-head">
           <h2>Camera</h2>
           <span className="muted small">
-            {onlineCount}/{view.members.length} trực tuyến
+            {onlineCount}/{view.members.length} trực tuyến · tối đa {maxMembers} máy
           </span>
         </div>
         {view.members.length === 0 ? (
