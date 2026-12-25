@@ -172,6 +172,7 @@ async function main() {
   await expectCode(ctrl.startRecording(room.room_id, { client_command_id: uuid() }), Codes.INVALID_SESSION_STATE, 'start_recording khi đang quay');
   s = await remote.syncDevice(deviceA, { recording_state: 'idle' });
   const startCmd = s.pending_commands.find((c) => c.type === 'start_record');
+  ok(startCmd?.payload.start_at === start.started_at, 'lệnh start_record kèm start_at cho mọi máy');
   ok(startCmd && startCmd.payload.session_id === start.session_id && s.room_status.session_id === start.session_id, 'sync_device nhận lệnh start_record');
   s = await remote.syncDevice(deviceA, { recording_state: 'recording', elapsed_ms: 3200, last_command_id: startCmd!.command_id });
   ok(!s.pending_commands.some((c) => c.command_id === startCmd!.command_id), 'lệnh đã thực hiện không bị gửi lại');
@@ -191,6 +192,17 @@ async function main() {
   await expectCode(ctrl.stopRecording(room.room_id, { client_command_id: uuid() }), Codes.INVALID_SESSION_STATE, 'stop_recording sau khi phiên đã tự kết thúc');
   s = await remote.syncDevice(deviceA, { recording_state: 'idle' });
 
+  // Hai lệnh tới cùng lúc (bấm đúp, hai tab Controller): chỉ được có một phiên quay.
+  const startNow = (id: string) => ctrl.request<{ session_id: string }>('POST', `/rooms/${room.room_id}/recording/start`, { body: { client_command_id: id }, accept: [Codes.ACTION_DONE_PREVIOUSLY] });
+  const sameId = uuid();
+  const twin = await Promise.all([startNow(sameId), startNow(sameId)]);
+  ok(twin[0].data.session_id === twin[1].data.session_id && twin.some((r) => r.code === Codes.ACTION_DONE_PREVIOUSLY), 'hai start_recording đồng thời cùng client_command_id → 1000 + 1010');
+  await ctrl.stopRecording(room.room_id, { client_command_id: uuid() });
+  const race = await Promise.allSettled([startNow(uuid()), startNow(uuid())]);
+  ok(race.filter((r) => r.status === 'fulfilled').length === 1, 'hai start_recording đồng thời khác client_command_id → đúng một phiên');
+  await ctrl.stopRecording(room.room_id, { client_command_id: uuid() });
+  s = await remote.syncDevice(deviceA, { recording_state: 'idle' });
+
   // ---------- D. Upload ----------
   console.log('D. Tự động upload');
   const big = makeVideo(12, '6M');
@@ -204,6 +216,11 @@ async function main() {
     remote.initUpload({ file_name: 'a.mov', file_size: 10, mime_type: 'video/quicktime', checksum_sha256: sha(big), metadata: { local_video_uid: uuid(), device_id: deviceA, camera_name: 'x', recorded_at: new Date().toISOString(), duration_ms: 1, resolution: '1x1', fps: 1 } }),
     Codes.PARAM_VALUE_INVALID,
     'init_upload không phải MP4',
+  );
+  await expectCode(
+    remote.initUpload({ file_name: 'a.mp4', file_size: 10, mime_type: 'video/mp4', checksum_sha256: sha(big), metadata: { local_video_uid: uuid(), device_id: deviceA, camera_name: 'x', session_id: '/../../x', recorded_at: new Date().toISOString(), duration_ms: 1, resolution: '1x1', fps: 1 } }),
+    Codes.PARAM_VALUE_INVALID,
+    'init_upload session_id chứa đường dẫn',
   );
   const up1 = await uploadClip(remote, big, deviceA, start.session_id, { corruptFirst: true });
   ok(up1.done.video_id.startsWith('vd_') && up1.done.thumbnail_url, 'complete_upload → video + thumbnail');
@@ -219,6 +236,10 @@ async function main() {
 
   // ---------- E. Thư viện ----------
   console.log('E. Thư viện video');
+  const personal = await uploadClip(remote, makeVideo(1, '1M'), deviceA, null);
+  await expectCode(ctrl.getVideo(personal.done.video_id), Codes.VIDEO_NOT_FOUND, 'Controller xem clip cá nhân của máy trong phòng');
+  await expectCode(ctrl.deleteVideo(personal.done.video_id), Codes.VIDEO_NOT_FOUND, 'Controller xóa clip cá nhân của máy trong phòng');
+  ok((await remote.getVideo(personal.done.video_id)).id === personal.done.video_id, 'Remote vẫn xem được clip cá nhân');
   const listC = await ctrl.getListVideos({ index: 0, count: 1, session_id: start.session_id });
   ok(listC.total === 2 && listC.videos.length === 1, 'get_list_videos phân trang index/count');
   const listR = await remote.getListVideos({ session_id: start.session_id });
@@ -319,6 +340,7 @@ async function main() {
   ok(!!(await remote.getListVideos({})), 'thiết bị vừa đổi mật khẩu vẫn giữ phiên');
   await expectCode(remoteB.getListVideos({}), Codes.TOKEN_INVALID, 'thiết bị khác bị đăng xuất ở lần gọi kế tiếp');
   await expectCode(remote.getVerifyCode({ email: 'khongco@test.vn', purpose: 'forgot_password' }), Codes.USER_NOT_VALIDATED, 'quên mật khẩu với tài khoản không tồn tại');
+  await expectCode(remote.getVerifyCode({ email: 'admin@multicam.local', purpose: 'forgot_password' }), Codes.NOT_ACCESS, 'quên mật khẩu với tài khoản Controller');
   const fvc = await remote.getVerifyCode({ phone, purpose: 'forgot_password' });
   await remote.forgotPassword({ phone, code_verify: fvc.code_verify, new_password: 'newpw1' });
   ok(true, 'forgot_password đặt lại mật khẩu');
