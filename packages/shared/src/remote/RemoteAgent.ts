@@ -1,6 +1,6 @@
 import type { ApiClient, ApiError } from '../api';
 import { Codes } from '../codes';
-import { COMMAND_TTL_MS, DEFAULT_SYNC_SECONDS, type CameraFacing, type RecordingState, type UploadState } from '../constants';
+import { COMMAND_TTL_MS, DEFAULT_SYNC_SECONDS, START_LEAD_MS, type CameraFacing, type RecordingState, type UploadState } from '../constants';
 import type { PendingCommand, RoomConfig, SyncDeviceResult } from '../types';
 import { Emitter, sleep, type KeyValueStore } from '../utils';
 
@@ -337,7 +337,8 @@ export class RemoteAgent {
         fps: opts.fps,
         serverStartedAt: new Date(startAt).toISOString(),
         clockOffsetMs: this.state.clockOffsetMs,
-        waitForStart: () => sleep(Math.max(0, startAt - this.serverNow())),
+        // Chặn trên bằng START_LEAD_MS: đồng hồ máy sai mà chưa kịp đo lệch thì cũng không chờ quá lâu.
+        waitForStart: () => sleep(Math.min(START_LEAD_MS, Math.max(0, startAt - this.serverNow()))),
       });
       this.deps.onStatusReset?.();
       this.stoppingAt = 0;
