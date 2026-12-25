@@ -147,6 +147,7 @@ class CameraBridge implements RecorderAdapter {
     }
     if (!(this.camera && this.state.ready)) this.onNeedCamera?.();
     await this.waitReady(8000);
+    await opts.waitForStart();
 
     const camera = this.camera!;
     const rec: ActiveRecording = { opts, localVideoUid: uuid(), startedAt: Date.now() };

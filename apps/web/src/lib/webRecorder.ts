@@ -190,6 +190,8 @@ export class WebRecorder implements RecorderAdapter {
       active.writes = active.writes.then(() => clipStore.addPart(uid, seq, ev.data));
     };
     recorder.onstop = () => resolveStopped();
+    await opts.waitForStart();
+    active.startedAt = Date.now();
     recorder.start(1000); // mỗi giây một khối → file MP4 fragmented
     this.active = active;
     this.set({ recording: true });

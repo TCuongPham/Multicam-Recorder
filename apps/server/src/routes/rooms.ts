@@ -3,6 +3,7 @@ import type { Device, Room, RoomMember } from '@prisma/client';
 import {
   Codes,
   ONLINE_TIMEOUT_MS,
+  START_LEAD_MS,
   createRoomSchema,
   DEFAULT_ROOM_MEMBERS,
   roomSettingsSchema,
@@ -420,7 +421,9 @@ roomsRouter.post('/rooms/:room_id/recording/start', requireController, async (re
 
     const config = JSON.stringify(body.config);
     const session = await prisma.$transaction(async (tx) => {
-      const created = await tx.recordingSession.create({ data: { id: newSessionCode(), roomId: room.id, config } });
+      // Mốc bắt đầu chung nằm ở tương lai gần để mọi máy kịp nhận lệnh và chuẩn bị camera.
+      const startedAt = new Date(Date.now() + START_LEAD_MS);
+      const created = await tx.recordingSession.create({ data: { id: newSessionCode(), roomId: room.id, config, startedAt } });
       // Chỉ chuyển trạng thái nếu phòng vẫn đang mở: hai lệnh START đồng thời thì đúng một lệnh tạo được phiên.
       const claimed = await tx.room.updateMany({
         where: { id: room.id, status: 'open' },
@@ -433,7 +436,13 @@ roomsRouter.post('/rooms/:room_id/recording/start', requireController, async (re
       roomId: room.id,
       deviceIds: online.map((m) => m.deviceId),
       type: 'start_record',
-      payload: { session_id: session.id, resolution: body.config.resolution, fps: body.config.fps, max_duration: body.config.max_duration },
+      payload: {
+        session_id: session.id,
+        start_at: session.startedAt.toISOString(),
+        resolution: body.config.resolution,
+        fps: body.config.fps,
+        max_duration: body.config.max_duration,
+      },
     });
     await bumpRevision(room.id);
     notifyDevices(
@@ -464,7 +473,8 @@ roomsRouter.post('/rooms/:room_id/recording/stop', requireController, async (req
     // Có giới hạn thời gian thì phiên không dài quá giới hạn (máy Remote đã tự dừng đúng lúc).
     const max = parseConfig(session?.config)?.max_duration ?? 0;
     const limitAt = session && max > 0 ? session.startedAt.getTime() + max * 1000 : Infinity;
-    const stoppedAt = new Date(Math.min(Date.now(), limitAt));
+    // Bấm Dừng trước cả mốc bắt đầu chung thì phiên dài 0 giây, không âm.
+    const stoppedAt = new Date(Math.max(session?.startedAt.getTime() ?? 0, Math.min(Date.now(), limitAt)));
     if (body.target === 'all' || members.length === all.length) {
       await prisma.recordingSession.update({ where: { id: room.currentSessionId }, data: { stoppedAt } });
       // Lệnh STOP tới trễ không được đóng nhầm phiên mới hơn của phòng.

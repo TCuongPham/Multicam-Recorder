@@ -2,7 +2,7 @@ import type { ApiClient, ApiError } from '../api';
 import { Codes } from '../codes';
 import { COMMAND_TTL_MS, DEFAULT_SYNC_SECONDS, type CameraFacing, type RecordingState, type UploadState } from '../constants';
 import type { PendingCommand, RoomConfig, SyncDeviceResult } from '../types';
-import { Emitter, type KeyValueStore } from '../utils';
+import { Emitter, sleep, type KeyValueStore } from '../utils';
 
 export interface StartRecordingOptions {
   sessionId: string | null;
@@ -11,6 +11,8 @@ export interface StartRecordingOptions {
   /** Giờ server tại thời điểm bắt đầu quay (đã bù lệch đồng hồ). */
   serverStartedAt: string;
   clockOffsetMs: number;
+  /** Gọi sau khi camera đã sẵn sàng, ngay trước khi ghi: chờ tới mốc bắt đầu chung của cả phòng. */
+  waitForStart: () => Promise<void>;
 }
 
 /** Phần quay video phụ thuộc nền tảng (vision-camera trên app, MediaRecorder trên web). */
@@ -68,6 +70,8 @@ export interface RemoteAgentState {
 // Tách theo thiết bị: nhiều tài khoản / tab trên cùng một máy không dùng chung danh sách lệnh đã chạy.
 const executedKey = (deviceId: string) => `remote.executed_commands.${deviceId}`;
 const MAX_EXECUTED = 200;
+/** Mẫu đo lệch đồng hồ tốt nhất được dùng tối đa 1 phút rồi đo lại (đồng hồ các máy trôi dần). */
+const CLOCK_SAMPLE_TTL_MS = 60_000;
 
 /**
  * Bộ não của máy Remote: gọi sync_device theo nhịp next_sync_in, đọc hàng đợi lệnh,
@@ -109,6 +113,7 @@ export class RemoteAgent {
   private executed: string[] = [];
   private lastCommandId: string | null = null;
   private commandChain: Promise<void> = Promise.resolve();
+  private clockSample = { rttMs: Infinity, at: 0 };
 
   constructor(private readonly deps: RemoteAgentDeps) {}
 
@@ -215,7 +220,13 @@ export class RemoteAgent {
 
   private applySync(res: SyncDeviceResult, sentAt: number, receivedAt: number) {
     const serverTime = Date.parse(res.server_time);
-    const clockOffsetMs = Number.isFinite(serverTime) ? Math.round(serverTime - (sentAt + receivedAt) / 2) : this.state.clockOffsetMs;
+    // Sai số của phép đo tối đa bằng nửa thời gian khứ hồi, nên giữ mẫu có khứ hồi ngắn nhất thay vì mẫu mới nhất.
+    const rttMs = receivedAt - sentAt;
+    let { clockOffsetMs } = this.state;
+    if (Number.isFinite(serverTime) && (rttMs <= this.clockSample.rttMs || receivedAt - this.clockSample.at > CLOCK_SAMPLE_TTL_MS)) {
+      this.clockSample = { rttMs, at: receivedAt };
+      clockOffsetMs = Math.round(serverTime - (sentAt + receivedAt) / 2);
+    }
     const rs = res.room_status;
     const inRoom = rs.in_room === '1';
     this.set({
@@ -279,6 +290,7 @@ export class RemoteAgent {
           resolution: String(payload.resolution ?? '1920x1080'),
           fps: Number(payload.fps ?? 30),
           maxDurationSec: Number(payload.max_duration ?? 0),
+          startAt: Date.parse(String(payload.start_at ?? '')) || 0,
         });
         break;
       case 'stop_record':
@@ -314,15 +326,18 @@ export class RemoteAgent {
   }
 
   /** Bắt đầu quay (do lệnh Controller hoặc người dùng bấm khi không ở trong phòng). */
-  async startRecording(opts: { sessionId: string | null; resolution: string; fps: number; maxDurationSec: number }) {
+  async startRecording(opts: { sessionId: string | null; resolution: string; fps: number; maxDurationSec: number; startAt?: number }) {
     if (this.state.recordingState === 'recording') return;
+    // Máy nhận lệnh sau mốc chung (mất socket, chỉ nhận qua sync) thì quay ngay thay vì bỏ lỡ phiên.
+    const startAt = Math.max(opts.startAt ?? 0, this.serverNow());
     try {
       await this.deps.recorder.startRecording({
         sessionId: opts.sessionId,
         resolution: opts.resolution,
         fps: opts.fps,
-        serverStartedAt: new Date(this.serverNow()).toISOString(),
+        serverStartedAt: new Date(startAt).toISOString(),
         clockOffsetMs: this.state.clockOffsetMs,
+        waitForStart: () => sleep(Math.max(0, startAt - this.serverNow())),
       });
       this.deps.onStatusReset?.();
       this.stoppingAt = 0;
