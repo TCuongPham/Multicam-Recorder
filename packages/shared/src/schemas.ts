@@ -21,7 +21,8 @@ const accountTarget = {
   phone: z.string().trim().min(1).optional(),
 };
 const hasTarget = (v: { email?: string; phone?: string }) => !!(v.email || v.phone);
-const targetMissing = { message: 'Cần email hoặc số điện thoại', path: ['email'] };
+// params.missing: thiếu cả hai là thiếu tham số (1002), không phải sai giá trị (1004).
+const targetMissing = { message: 'Cần email hoặc số điện thoại', path: ['email'], params: { missing: true } };
 
 const deviceFields = {
   device_id: z.string().trim().min(1).max(64),

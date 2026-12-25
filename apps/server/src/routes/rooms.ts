@@ -440,7 +440,7 @@ roomsRouter.post('/rooms/:room_id/recording/start', requireController, async (re
         session_id: session.id,
         start_at: session.startedAt.toISOString(),
         resolution: body.config.resolution,
-        fps: body.config.fps,
+        fps: String(body.config.fps), // đặc tả yêu cầu fps dạng chuỗi
         max_duration: body.config.max_duration,
       },
     });
@@ -501,7 +501,7 @@ roomsRouter.post('/rooms/:room_id/recording/stop', requireController, async (req
           is_online: m.device.lastSeen && Date.now() - m.device.lastSeen.getTime() < ONLINE_TIMEOUT_MS ? '1' : '0',
           local_video_uid: m.device.localVideoUid,
           duration_ms: String(session ? stoppedAt.getTime() - session.startedAt.getTime() : m.device.elapsedMs),
-          size: null,
+          size: '0', // số byte đã có trên server: clip chỉ bắt đầu tải lên sau khi dừng
           status: m.device.recordingState === 'recording' ? 'saved' : m.device.recordingState,
         })),
     };
