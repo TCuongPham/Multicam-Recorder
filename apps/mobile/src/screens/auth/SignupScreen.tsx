@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
-import { Codes, fieldErrors, signupSchema } from '@multicam/shared';
+import { Codes, confirmPasswordErrors, fieldErrors, signupSchema } from '@multicam/shared';
 import { api, errorMessage, isApiError } from '../../services/api';
 import { Button, Card, Field, Row, Screen, Text } from '../../ui/components';
 import { colors, typo } from '../../ui/theme';
 import type { AuthScreenProps } from '../../navigation/types';
 
-type Form = { last_name: string; first_name: string; email: string; phone: string; password: string };
+type Form = { last_name: string; first_name: string; email: string; phone: string; password: string; confirm_password: string };
 
 export function SignupScreen({ navigation }: AuthScreenProps<'Signup'>) {
-  const [form, setForm] = useState<Form>({ last_name: '', first_name: '', email: '', phone: '', password: '' });
+  const [form, setForm] = useState<Form>({ last_name: '', first_name: '', email: '', phone: '', password: '', confirm_password: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -25,8 +25,9 @@ export function SignupScreen({ navigation }: AuthScreenProps<'Signup'>) {
     if (loading) return;
     setFormError(null);
     const parsed = signupSchema.safeParse(form);
-    if (!parsed.success) {
-      setErrors(fieldErrors(parsed.error));
+    const mismatch = confirmPasswordErrors(form.password, form.confirm_password);
+    if (!parsed.success || mismatch.confirm_password) {
+      setErrors({ ...(parsed.success ? {} : fieldErrors(parsed.error)), ...mismatch });
       return;
     }
     setErrors({});
@@ -79,6 +80,15 @@ export function SignupScreen({ navigation }: AuthScreenProps<'Signup'>) {
           maxLength={20}
           error={errors.password}
           placeholder="6–20 ký tự"
+        />
+        <Field
+          label="Xác nhận mật khẩu"
+          value={form.confirm_password}
+          onChangeText={set('confirm_password')}
+          secureTextEntry
+          autoCapitalize="none"
+          maxLength={20}
+          error={errors.confirm_password}
         />
         {formError ? <Text style={[typo.small, { color: colors.danger }]}>{formError}</Text> : null}
         <Button title="Tạo tài khoản" onPress={() => void onSubmit()} loading={loading} ready={ready} style={{ marginTop: 4 }} />

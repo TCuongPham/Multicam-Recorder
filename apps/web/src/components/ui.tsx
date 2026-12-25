@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '@multicam/shared';
-import { IconLock, IconX } from './icons';
+import { IconEye, IconEyeOff, IconLock, IconX } from './icons';
 
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) return e.userMessage;
@@ -22,24 +22,34 @@ export function Field(props: {
   readOnly?: boolean;
   hint?: ReactNode;
 }) {
+  const isPassword = props.type === 'password';
+  const [shown, setShown] = useState(false);
   return (
     <label className={`field ${props.error ? 'has-error' : ''}`}>
       <span className={props.readOnly ? 'lock-hint' : undefined}>
         {props.label}
         {props.readOnly ? <IconLock size={12} /> : null}
       </span>
-      <input
-        name={props.name}
-        type={props.type ?? 'text'}
-        value={props.value}
-        placeholder={props.placeholder}
-        autoComplete={props.autoComplete}
-        inputMode={props.inputMode}
-        maxLength={props.maxLength}
-        readOnly={props.readOnly}
-        aria-invalid={!!props.error}
-        onChange={(e) => props.onChange(e.target.value)}
-      />
+      <span className="field-box">
+        <input
+          name={props.name}
+          type={isPassword && shown ? 'text' : (props.type ?? 'text')}
+          value={props.value}
+          placeholder={props.placeholder}
+          autoComplete={props.autoComplete}
+          inputMode={props.inputMode}
+          maxLength={props.maxLength}
+          readOnly={props.readOnly}
+          aria-label={props.label}
+          aria-invalid={!!props.error}
+          onChange={(e) => props.onChange(e.target.value)}
+        />
+        {isPassword ? (
+          <button type="button" className="field-eye" aria-label={shown ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} onClick={() => setShown(!shown)}>
+            {shown ? <IconEyeOff /> : <IconEye />}
+          </button>
+        ) : null}
+      </span>
       {props.error ? <small className="error-text">{props.error}</small> : props.hint ? <small className="muted">{props.hint}</small> : null}
     </label>
   );

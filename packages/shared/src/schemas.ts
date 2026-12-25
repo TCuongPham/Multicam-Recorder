@@ -235,6 +235,11 @@ export type UploadMetadata = z.infer<typeof uploadMetadataSchema>;
 export type InitUploadInput = z.infer<typeof initUploadSchema>;
 export type ListVideosInput = z.input<typeof listVideosSchema>;
 
+/** Ô "Xác nhận mật khẩu" chỉ kiểm tra trên máy người dùng, không gửi lên server. */
+export function confirmPasswordErrors(password: string, confirm: string): Record<string, string> {
+  return password === confirm ? {} : { confirm_password: 'Mật khẩu xác nhận không khớp' };
+}
+
 /** Gom lỗi Zod thành map field → thông báo, để hiện lỗi tại đúng ô nhập. */
 export function fieldErrors(error: z.ZodError): Record<string, string> {
   const out: Record<string, string> = {};

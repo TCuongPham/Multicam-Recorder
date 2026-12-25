@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ApiError, Codes, MAX_AVATAR_BYTES, cameraNameSchema, changePasswordSchema, fieldErrors, updateProfileSchema } from '@multicam/shared';
+import { ApiError, Codes, MAX_AVATAR_BYTES, cameraNameSchema, changePasswordSchema, confirmPasswordErrors, fieldErrors, updateProfileSchema } from '@multicam/shared';
 import { IconBell, IconMoon, IconPencil, IconTrash } from '../components/icons';
 import { useTheme } from '../lib/theme';
 import { Avatar, Banner, Field, Modal, errorText, idle } from '../components/ui';
@@ -282,10 +282,11 @@ function NotificationCard() {
 // ---------- Đổi mật khẩu ----------
 function PasswordCard() {
   const [pw, setPw] = useState({ old_password: '', new_password: '' });
+  const [confirm, setConfirm] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const ready = !!pw.old_password && pw.new_password.length >= 6;
+  const ready = !!pw.old_password && pw.new_password.length >= 6 && !!confirm;
 
   const set = (k: 'old_password' | 'new_password') => (v: string) => {
     setPw((p) => ({ ...p, [k]: v }));
@@ -296,12 +297,16 @@ function PasswordCard() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const parsed = changePasswordSchema.safeParse(pw);
-    if (!parsed.success) return setErrors(fieldErrors(parsed.error));
+    const mismatch = confirmPasswordErrors(pw.new_password, confirm);
+    if (!parsed.success || mismatch.confirm_password) {
+      return setErrors({ ...(parsed.success ? {} : fieldErrors(parsed.error)), ...mismatch });
+    }
     setBusy(true);
     try {
       await api.changePassword(parsed.data);
       // Không lưu mật khẩu mới vào thiết bị; các máy khác bị đăng xuất ở lần gọi API kế tiếp.
       setPw({ old_password: '', new_password: '' });
+      setConfirm('');
       setMsg({ kind: 'success', text: 'Đã đổi mật khẩu' });
     } catch (err) {
       if (err instanceof ApiError && err.field === 'old_password') setErrors({ old_password: 'Mật khẩu cũ không đúng' });
@@ -318,6 +323,7 @@ function PasswordCard() {
       <form className="form" onSubmit={submit}>
         <Field label="Mật khẩu hiện tại" name="old_password" type="password" value={pw.old_password} onChange={set('old_password')} error={errors.old_password} autoComplete="current-password" />
         <Field label="Mật khẩu mới" placeholder="6–20 ký tự" name="new_password" type="password" value={pw.new_password} onChange={set('new_password')} error={errors.new_password} autoComplete="new-password" maxLength={20} />
+        <Field label="Xác nhận mật khẩu mới" name="confirm_password" type="password" value={confirm} onChange={(v) => (setConfirm(v), setErrors(({ confirm_password: _drop, ...rest }) => rest))} error={errors.confirm_password} autoComplete="new-password" maxLength={20} />
         <button className={`btn btn-primary ${idle(ready)}`} disabled={busy}>
           Lưu
         </button>
