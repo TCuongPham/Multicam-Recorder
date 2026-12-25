@@ -131,7 +131,8 @@ export class ApiClient {
 
   /**
    * Gọi một request có xác thực. Gặp 9998 thì refresh ĐÚNG MỘT LẦN rồi thử lại;
-   * vẫn lỗi thì xóa phiên. Dùng chung cho cả upload native của app di động.
+   * server từ chối refresh token thì xóa phiên, còn rớt mạng thì giữ phiên và báo lỗi mạng.
+   * Dùng chung cho cả upload native của app di động.
    */
   async authed<T>(exec: (accessToken: string | null) => Promise<ApiEnvelope<T>>, accept: Code[] = []): Promise<ApiEnvelope<T>> {
     let res = await exec(await this.getAccessToken());
@@ -201,20 +202,20 @@ export class ApiClient {
     return (await this.request<T>(method, path, options)).data;
   }
 
-  /** Chỉ chạy một lần refresh dù nhiều request cùng gặp 9998. */
+  /**
+   * Chỉ chạy một lần refresh dù nhiều request cùng gặp 9998. Trả false khi refresh token không còn dùng được;
+   * rớt mạng hoặc server lỗi thì ném ApiError để máy đang quay không bị đăng xuất oan.
+   */
   async refresh(): Promise<boolean> {
     if (!this.refreshing) {
       this.refreshing = (async () => {
         const current = await this.opts.tokens.get();
         if (!current?.refresh_token) return false;
-        try {
-          const res = await this.raw<RefreshResult>('POST', '/auth/refresh', { body: { refresh_token: current.refresh_token } });
-          if (res.code !== Codes.OK) return false;
-          await this.opts.tokens.set({ access_token: res.data.access_token, refresh_token: res.data.refresh_token });
-          return true;
-        } catch {
-          return false;
-        }
+        const res = await this.raw<RefreshResult>('POST', '/auth/refresh', { body: { refresh_token: current.refresh_token } });
+        if (res.code === Codes.EXCEPTION) throw new ApiError(res.code, res.message, res.data);
+        if (res.code !== Codes.OK) return false;
+        await this.opts.tokens.set({ access_token: res.data.access_token, refresh_token: res.data.refresh_token });
+        return true;
       })().finally(() => {
         this.refreshing = null;
       });
