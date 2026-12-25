@@ -131,7 +131,8 @@ export function CameraScreen() {
 
   const recording = agent.recordingState === 'recording' || bridge.recording;
   // Camera chạy khi màn hình đang hiển thị, hoặc khi đang quay (không để mất clip khi đổi tab).
-  const isActive = appState === 'active' && (isFocused || recording);
+  // 'inactive' là app vẫn mở nhưng bị che (Trung tâm điều khiển, thông báo): tắt camera lúc này thì clip đang quay mất hình.
+  const isActive = appState !== 'background' && (isFocused || recording);
   const lowStorage = freeBytes !== null && freeBytes < MIN_FREE_STORAGE;
 
   // ----- Gắn camera vào bridge để lệnh từ Controller điều khiển được -----
