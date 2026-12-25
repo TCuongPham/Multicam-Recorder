@@ -203,6 +203,8 @@ async function main() {
   await ctrl.stopRecording(room.room_id, { client_command_id: uuid() });
   s = await remote.syncDevice(deviceA, { recording_state: 'idle' });
 
+  ok(/^[^AEIOUYWD]{6}$/.test(room.invite_code), 'mã mời không có ký tự bị bộ gõ tiếng Việt biến đổi');
+
   // ---------- D. Upload ----------
   console.log('D. Tự động upload');
   const big = makeVideo(12, '6M');

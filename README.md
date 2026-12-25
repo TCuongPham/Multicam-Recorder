@@ -68,7 +68,7 @@ PRJ III/
 │   │   │   │                     # UploadSession, UploadChunk, Video, DownloadTicket
 │   │   │   └── seed.ts           # Tạo tài khoản Controller duy nhất: admin / admin
 │   │   ├── scripts/
-│   │   │   ├── e2e.ts            # Kiểm thử đầu-cuối cả 28 API (120 kiểm tra), sinh video thật bằng ffmpeg
+│   │   │   ├── e2e.ts            # Kiểm thử đầu-cuối cả 28 API (121 kiểm tra), sinh video thật bằng ffmpeg
 │   │   │   ├── sim-remote.ts     # Giả lập N máy Remote vào phòng: nhận lệnh, "quay" bằng ffmpeg, tự upload
 │   │   │   └── gen-cert.ts       # Sinh chứng chỉ HTTPS tự ký kèm IP LAN (để web Remote mở được camera)
 │   │   └── src/
@@ -268,7 +268,7 @@ npm run dev:mobile
 
 ## Kiểm thử
 
-Kiểm thử đầu-cuối cả 28 API (120 kiểm tra) trên server đang chạy:
+Kiểm thử đầu-cuối cả 28 API (121 kiểm tra) trên server đang chạy:
 
 ```bash
 npm run test:e2e -w @multicam/server
