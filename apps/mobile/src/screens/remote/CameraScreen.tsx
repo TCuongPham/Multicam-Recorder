@@ -507,7 +507,7 @@ const styles = themedStyles(() => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    backgroundColor: colors.overlay,
+    backgroundColor: colors.rec, // banner đỏ khi máy đang chịu điều khiển từ xa
     borderRadius: radius.xl,
     paddingLeft: spacing.md,
     paddingRight: spacing.sm,
