@@ -5,6 +5,7 @@ import {
   Codes,
   VERIFY_RESEND_SECONDS,
   accountInputError,
+  confirmPasswordErrors,
   fieldErrors,
   forgotPasswordSchema,
   signupSchema,
@@ -108,6 +109,7 @@ export function LoginPage() {
 export function SignupPage() {
   const navigate = useNavigate();
   const [form, setForm] = useState({ first_name: '', last_name: '', email: '', phone: '', password: '' });
+  const [confirm, setConfirm] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -115,13 +117,14 @@ export function SignupPage() {
     setForm((f) => ({ ...f, [k]: v }));
     if (errors[k]) setErrors(({ [k]: _drop, ...rest }) => rest);
   };
-  const ready = Object.values(form).every((v) => v.trim());
+  const ready = Object.values(form).every((v) => v.trim()) && !!confirm;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const parsed = signupSchema.safeParse(form);
-    if (!parsed.success) {
-      setErrors(fieldErrors(parsed.error));
+    const mismatch = confirmPasswordErrors(form.password, confirm);
+    if (!parsed.success || mismatch.confirm_password) {
+      setErrors({ ...(parsed.success ? {} : fieldErrors(parsed.error)), ...mismatch });
       return;
     }
     setErrors({});
@@ -150,6 +153,7 @@ export function SignupPage() {
         <Field label="Email" name="email" type="email" value={form.email} onChange={set('email')} error={errors.email} autoComplete="email" />
         <Field label="Số điện thoại" name="phone" inputMode="tel" value={form.phone} onChange={set('phone')} error={errors.phone} placeholder="0912345678" autoComplete="tel" maxLength={10} />
         <Field label="Mật khẩu" placeholder="6–20 ký tự" name="password" type="password" value={form.password} onChange={set('password')} error={errors.password} autoComplete="new-password" maxLength={20} />
+        <Field label="Xác nhận mật khẩu" name="confirm_password" type="password" value={confirm} onChange={(v) => (setConfirm(v), setErrors(({ confirm_password: _drop, ...rest }) => rest))} error={errors.confirm_password} autoComplete="new-password" maxLength={20} />
         <button className={`btn btn-primary btn-block ${idle(ready)}`} disabled={busy}>
           {busy ? 'Đang tạo…' : 'Tạo tài khoản'}
         </button>
@@ -240,6 +244,7 @@ export function ForgotPage() {
   const [account, setAccount] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
@@ -276,8 +281,9 @@ export function ForgotPage() {
     e.preventDefault();
     const input = { ...splitAccount(account), code_verify: code, new_password: password };
     const parsed = forgotPasswordSchema.safeParse(input);
-    if (!parsed.success) {
-      setErrors(fieldErrors(parsed.error));
+    const mismatch = confirmPasswordErrors(password, confirm);
+    if (!parsed.success || mismatch.confirm_password) {
+      setErrors({ ...(parsed.success ? {} : fieldErrors(parsed.error)), ...mismatch });
       return;
     }
     setErrors({});
@@ -316,7 +322,8 @@ export function ForgotPage() {
         <form onSubmit={reset} className="form">
           <Field label="Mã 6 số" name="code" inputMode="numeric" value={code} onChange={(v) => setCode(v.replace(/\D/g, ''))} error={errors.code_verify} maxLength={6} />
           <Field label="Mật khẩu mới" name="password" type="password" value={password} onChange={setPassword} error={errors.new_password} autoComplete="new-password" maxLength={20} />
-          <button className={`btn btn-primary btn-block ${idle(code.length === 6 && password.length >= 6)}`} disabled={busy}>
+          <Field label="Xác nhận mật khẩu mới" name="confirm_password" type="password" value={confirm} onChange={(v) => (setConfirm(v), setErrors(({ confirm_password: _drop, ...rest }) => rest))} error={errors.confirm_password} autoComplete="new-password" maxLength={20} />
+          <button className={`btn btn-primary btn-block ${idle(code.length === 6 && password.length >= 6 && !!confirm)}`} disabled={busy}>
             Đặt lại
           </button>
           <button type="button" className="btn btn-block" disabled={left > 0 || busy} onClick={() => void requestCode()}>

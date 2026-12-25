@@ -88,7 +88,7 @@ export const CodeUserMessages: Partial<Record<Code | 'NETWORK', string>> = {
   '9997': 'Đã có lỗi, thử lại sau',
   '9998': 'Phiên đã hết hạn',
   '9999': 'Không thể kết nối Internet',
-  '2001': 'Mã mời không đúng hoặc đã hết hạn',
+  '2001': 'Mã mời không đúng hoặc đã hết hạn. Hãy xin mã mới từ Controller',
   '2002': 'Phòng đã đầy',
   '2003': 'Máy đang ở phòng khác',
   '2004': 'Bạn không phải chủ phòng',

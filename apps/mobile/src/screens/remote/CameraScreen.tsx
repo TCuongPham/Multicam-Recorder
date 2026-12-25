@@ -236,7 +236,7 @@ export function CameraScreen() {
       setConsent(false);
     } catch (e) {
       if (isApiError(e, Codes.INVITE_NOT_FOUND)) {
-        setJoinFieldErrors({ invite: 'Mã mời không hợp lệ' });
+        setJoinFieldErrors({ invite: errorMessage(e) });
         setInviteCode('');
       } else if (isApiError(e, Codes.ROOM_FULL)) {
         setJoinError('Phòng đã đầy');

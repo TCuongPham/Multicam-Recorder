@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Codes, VERIFY_RESEND_SECONDS, passwordSchema, splitAccount, verifyCodeSchema } from '@multicam/shared';
+import { Codes, VERIFY_RESEND_SECONDS, confirmPasswordErrors, passwordSchema, splitAccount, verifyCodeSchema } from '@multicam/shared';
 import { api, errorMessage, isApiError } from '../../services/api';
 import { session } from '../../services/session';
 import { useCountdown } from '../../hooks';
@@ -15,6 +15,7 @@ export function ForgotPasswordScreen({ navigation }: AuthScreenProps<'Forgot'>) 
   const [account, setAccount] = useState('');
   const [code, setCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [hint, setHint] = useState<{ masked: string; code: string } | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [loading, setLoading] = useState(false);
@@ -56,7 +57,7 @@ export function ForgotPasswordScreen({ navigation }: AuthScreenProps<'Forgot'>) 
 
   async function reset() {
     if (loading) return;
-    const next: Errors = {};
+    const next: Errors = confirmPasswordErrors(newPassword, confirm);
     const c = firstIssue(verifyCodeSchema.safeParse(code.trim()), 'Mã gồm 6 số');
     if (c) next.code = c;
     const p = firstIssue(passwordSchema.safeParse(newPassword), 'Mật khẩu không hợp lệ');
@@ -138,12 +139,24 @@ export function ForgotPasswordScreen({ navigation }: AuthScreenProps<'Forgot'>) 
               placeholder="6–20 ký tự"
               error={errors.password}
             />
+            <Field
+              label="Xác nhận mật khẩu mới"
+              value={confirm}
+              onChangeText={(v) => {
+                setConfirm(v);
+                clear('confirm_password');
+              }}
+              secureTextEntry
+              autoCapitalize="none"
+              maxLength={20}
+              error={errors.confirm_password}
+            />
             {errors.form ? <Text style={[typo.small, { color: colors.danger }]}>{errors.form}</Text> : null}
             <Button
               title="Đặt lại mật khẩu"
               onPress={() => void reset()}
               loading={loading}
-              ready={code.length === 6 && !!newPassword}
+              ready={code.length === 6 && !!newPassword && !!confirm}
               style={{ marginTop: 4 }}
             />
             <Button

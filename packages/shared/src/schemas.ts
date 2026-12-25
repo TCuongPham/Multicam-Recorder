@@ -21,7 +21,8 @@ const accountTarget = {
   phone: z.string().trim().min(1).optional(),
 };
 const hasTarget = (v: { email?: string; phone?: string }) => !!(v.email || v.phone);
-const targetMissing = { message: 'Cần email hoặc số điện thoại', path: ['email'] };
+// params.missing: thiếu cả hai là thiếu tham số (1002), không phải sai giá trị (1004).
+const targetMissing = { message: 'Cần email hoặc số điện thoại', path: ['email'], params: { missing: true } };
 
 const deviceFields = {
   device_id: z.string().trim().min(1).max(64),
@@ -233,6 +234,11 @@ export type RecordingConfigInput = z.input<typeof recordingConfigSchema>;
 export type UploadMetadata = z.infer<typeof uploadMetadataSchema>;
 export type InitUploadInput = z.infer<typeof initUploadSchema>;
 export type ListVideosInput = z.input<typeof listVideosSchema>;
+
+/** Ô "Xác nhận mật khẩu" chỉ kiểm tra trên máy người dùng, không gửi lên server. */
+export function confirmPasswordErrors(password: string, confirm: string): Record<string, string> {
+  return password === confirm ? {} : { confirm_password: 'Mật khẩu xác nhận không khớp' };
+}
 
 /** Gom lỗi Zod thành map field → thông báo, để hiện lỗi tại đúng ô nhập. */
 export function fieldErrors(error: z.ZodError): Record<string, string> {

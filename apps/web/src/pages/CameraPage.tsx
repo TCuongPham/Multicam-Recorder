@@ -77,10 +77,8 @@ function CameraView({ runtime }: { runtime: RemoteRuntime }) {
       updateSession({ cameraName: cameraName.trim() });
       setCode('');
     } catch (err) {
-      if (err instanceof ApiError && err.code === Codes.INVITE_NOT_FOUND) {
-        setCode('');
-        setError('Mã mời không đúng hoặc đã hết hạn');
-      } else setError(errorText(err));
+      if (err instanceof ApiError && err.code === Codes.INVITE_NOT_FOUND) setCode('');
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }

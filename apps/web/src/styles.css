@@ -274,6 +274,24 @@ main {
 .field.compact select {
   padding: 6px 10px;
 }
+.field-box {
+  position: relative;
+  display: grid;
+}
+.field-box:has(.field-eye) input {
+  padding-right: 44px;
+}
+.field-eye {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
 .code-input {
   letter-spacing: 0.3em;
   font-weight: 600;

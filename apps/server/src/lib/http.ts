@@ -57,6 +57,7 @@ export function zodToAppError(error: ZodError): AppError {
     const missing = issue.received === 'undefined' || issue.received === 'null';
     return fail(missing ? Codes.PARAM_NOT_ENOUGH : Codes.PARAM_TYPE_INVALID, { field, reason: issue.message });
   }
+  if (issue.code === 'custom' && issue.params?.missing) return fail(Codes.PARAM_NOT_ENOUGH, { field, reason: issue.message });
   if (issue.code === 'invalid_union') {
     // vd. confirm/grant_control thiếu hoặc khác true
     return fail(Codes.PARAM_VALUE_INVALID, { field, reason: issue.message });

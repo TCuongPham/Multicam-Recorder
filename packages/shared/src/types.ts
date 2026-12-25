@@ -211,7 +211,7 @@ export interface StopRecordingResult {
     is_online?: Flag;
     local_video_uid: string | null;
     duration_ms: string;
-    size: string | null;
+    size: string;
     status: RecordingState;
   }[];
 }

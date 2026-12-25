@@ -22,6 +22,8 @@ export type IconName =
   | 'library'
   | 'grid'
   | 'lock'
+  | 'eye'
+  | 'eye-off'
   | 'qr'
   | 'key'
   | 'maximize'
@@ -195,6 +197,16 @@ export function Icon({
         <>
           <Rect x={5} y={10.5} width={14} height={10} rx={2.5} {...s} />
           <Path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" {...s} />
+        </>
+      );
+      break;
+    case 'eye':
+    case 'eye-off':
+      body = (
+        <>
+          <Path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" {...s} />
+          <Circle cx={12} cy={12} r={3} {...s} />
+          {name === 'eye-off' ? <Path d="m4 4 16 16" {...s} /> : null}
         </>
       );
       break;

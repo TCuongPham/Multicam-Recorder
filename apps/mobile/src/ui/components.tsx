@@ -565,6 +565,7 @@ export function Field({
   onFocus,
   onBlur,
   ref,
+  secureTextEntry,
   ...props
 }: TextInputProps & {
   label: string;
@@ -574,34 +575,49 @@ export function Field({
   ref?: React.Ref<TextInput>;
 }) {
   const [focused, setFocused] = useState(false);
+  const [shown, setShown] = useState(false); // ô mật khẩu: đang hiện chữ
   const reveal = useContext(RevealInputContext);
   return (
     <View style={[styles.field, style]}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
-        ref={ref}
-        placeholderTextColor={colors.muted}
-        selectionColor={colors.accent}
-        cursorColor={colors.accent}
-        autoCorrect={false}
-        {...props}
-        onFocus={(e) => {
-          setFocused(true);
-          // Chuyển sang ô khác khi bàn phím đang mở: cuộn ô mới lên trên bàn phím.
-          if (reveal) setTimeout(reveal, 100);
-          onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setFocused(false);
-          onBlur?.(e);
-        }}
-        style={[
-          styles.input,
-          focused && { borderColor: colors.accent },
-          error ? { borderColor: colors.danger } : null,
-          props.editable === false && { opacity: 0.6 },
-        ]}
-      />
+      <View>
+        <TextInput
+          ref={ref}
+          placeholderTextColor={colors.muted}
+          selectionColor={colors.accent}
+          cursorColor={colors.accent}
+          autoCorrect={false}
+          secureTextEntry={secureTextEntry && !shown}
+          {...props}
+          onFocus={(e) => {
+            setFocused(true);
+            // Chuyển sang ô khác khi bàn phím đang mở: cuộn ô mới lên trên bàn phím.
+            if (reveal) setTimeout(reveal, 100);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            onBlur?.(e);
+          }}
+          style={[
+            styles.input,
+            secureTextEntry && { paddingRight: 48 },
+            focused && { borderColor: colors.accent },
+            error ? { borderColor: colors.danger } : null,
+            props.editable === false && { opacity: 0.6 },
+          ]}
+        />
+        {secureTextEntry ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={shown ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+            onPress={() => setShown(!shown)}
+            style={styles.eyeButton}
+          >
+            <Icon name={shown ? 'eye-off' : 'eye'} size={18} color={colors.muted} />
+          </Pressable>
+        ) : null}
+      </View>
       {error ? <Text style={styles.fieldError}>{error}</Text> : hint ? <Text style={styles.hint}>{hint}</Text> : null}
     </View>
   );
@@ -829,6 +845,7 @@ export const styles = themedStyles(() => ({
     fontSize: 15,
     color: colors.text,
   },
+  eyeButton: { position: 'absolute', right: 0, top: 0, bottom: 0, width: 48, alignItems: 'center', justifyContent: 'center' },
   fieldError: { ...typo.caption, color: colors.danger },
   hint: { ...typo.caption, color: colors.muted },
   lockedRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 6 },

@@ -360,6 +360,12 @@ videosRouter.get('/videos', requireAuth, async (req, res) => {
   send(res, { total, videos: videos.map((v) => videoItem(req, v)) }, videos.length ? Codes.OK : Codes.NO_DATA);
 });
 
+// Hai đường dẫn này chỉ nhận POST; không chặn ở đây thì GET/DELETE bị hiểu là video_id và trả 4001 thay vì 9997.
+videosRouter.all(['/videos/uploads', '/videos/bulk-delete'], (req, _res, next) => {
+  if (req.method !== 'POST') throw fail(Codes.METHOD_INVALID, { allowed: ['POST'] });
+  next();
+});
+
 // 25. get_video — URL phát lại có chữ ký và thời hạn.
 videosRouter.get('/videos/:video_id', requireAuth, async (req, res) => {
   const v = await findVisibleVideo(auth(req), String(req.params.video_id));

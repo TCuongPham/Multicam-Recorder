@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Alert } from 'react-native';
-import { changePasswordSchema, fieldErrors } from '@multicam/shared';
+import { changePasswordSchema, confirmPasswordErrors, fieldErrors } from '@multicam/shared';
 import { api, errorMessage, isApiError } from '../../services/api';
 import { Button, Card, Field, Screen, Text } from '../../ui/components';
 import { colors, typo } from '../../ui/theme';
@@ -9,6 +9,7 @@ import type { AppScreenProps } from '../../navigation/types';
 export function ChangePasswordScreen({ navigation }: AppScreenProps<'ChangePassword'>) {
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
 
@@ -17,7 +18,7 @@ export function ChangePasswordScreen({ navigation }: AppScreenProps<'ChangePassw
   async function onSubmit() {
     if (loading) return;
     const parsed = changePasswordSchema.safeParse({ old_password: oldPassword, new_password: newPassword });
-    const next = parsed.success ? {} : fieldErrors(parsed.error);
+    const next: Record<string, string> = { ...(parsed.success ? {} : fieldErrors(parsed.error)), ...confirmPasswordErrors(newPassword, confirm) };
     if (!oldPassword) next.old_password = 'Nhập mật khẩu hiện tại';
     setErrors(next);
     if (Object.keys(next).length || !parsed.success) return;
@@ -27,6 +28,7 @@ export function ChangePasswordScreen({ navigation }: AppScreenProps<'ChangePassw
       // KHÔNG lưu mật khẩu mới vào thiết bị. Thiết bị này giữ phiên, các máy khác bị đăng xuất.
       setOldPassword('');
       setNewPassword('');
+      setConfirm('');
       Alert.alert('Đã đổi mật khẩu', undefined, [{ text: 'Đồng ý', onPress: () => navigation.goBack() }]);
     } catch (e) {
       if (isApiError(e) && e.field === 'old_password') setErrors({ old_password: 'Sai mật khẩu' });
@@ -65,8 +67,20 @@ export function ChangePasswordScreen({ navigation }: AppScreenProps<'ChangePassw
           placeholder="6–20 ký tự"
           error={errors.new_password}
         />
+        <Field
+          label="Xác nhận mật khẩu mới"
+          value={confirm}
+          onChangeText={(v) => {
+            setConfirm(v);
+            clear('confirm_password');
+          }}
+          secureTextEntry
+          autoCapitalize="none"
+          maxLength={20}
+          error={errors.confirm_password}
+        />
         {errors.form ? <Text style={[typo.small, { color: colors.danger }]}>{errors.form}</Text> : null}
-        <Button title="Lưu" onPress={() => void onSubmit()} loading={loading} ready={!!oldPassword && !!newPassword} style={{ marginTop: 4 }} />
+        <Button title="Lưu" onPress={() => void onSubmit()} loading={loading} ready={!!oldPassword && !!newPassword && !!confirm} style={{ marginTop: 4 }} />
       </Card>
     </Screen>
   );
