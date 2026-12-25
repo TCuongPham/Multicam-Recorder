@@ -46,6 +46,8 @@ export class WebRecorder implements RecorderAdapter {
   private state: RecorderState = { stream: null, facing: 'back', recording: false, error: null, config: { resolution: '1920x1080', fps: 30 } };
   private readonly emitter = new Emitter<RecorderState>();
   private active: Active | null = null;
+  /** Đang chờ mốc bắt đầu chung: recorder đã gắn với stream hiện tại nên không được lật camera. */
+  private starting = false;
   private resolution = '1920x1080';
   private fps = 30;
 
@@ -134,9 +136,17 @@ export class WebRecorder implements RecorderAdapter {
   /** Lật camera chạy cục bộ. Đang quay thì không lật được (MediaRecorder không đổi track giữa chừng). */
   async switchCamera(facing: CameraFacing | 'toggle'): Promise<void> {
     const next = facing === 'toggle' ? (this.state.facing === 'front' ? 'back' : 'front') : facing;
-    if (this.active) throw new Error('CAMERA_BUSY_RECORDING');
+    if (this.active || this.starting) throw new Error('CAMERA_BUSY_RECORDING');
     if (next === this.state.facing && this.state.stream) return;
-    await this.openStream(next);
+    // Nhiều điện thoại chỉ mở được một camera mỗi lúc: đóng camera cũ trước, mở camera mới lỗi thì quay lại camera cũ.
+    const previous = this.state.facing;
+    this.releaseStream();
+    try {
+      await this.openStream(next);
+    } catch (e) {
+      await this.openStream(previous);
+      throw e;
+    }
   }
 
   /** Controller đổi cấu hình khi chưa quay: mở lại camera theo độ phân giải / fps mới. */
@@ -190,6 +200,9 @@ export class WebRecorder implements RecorderAdapter {
       active.writes = active.writes.then(() => clipStore.addPart(uid, seq, ev.data));
     };
     recorder.onstop = () => resolveStopped();
+    this.starting = true;
+    await opts.waitForStart().finally(() => (this.starting = false));
+    active.startedAt = Date.now();
     recorder.start(1000); // mỗi giây một khối → file MP4 fragmented
     this.active = active;
     this.set({ recording: true });

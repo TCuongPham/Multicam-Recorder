@@ -86,6 +86,7 @@ async function simulate(index: number) {
     getDeviceStatus: async () => ({ battery_level: 90 - index * 7, is_charging: 0, storage_free: 32e9, camera_facing: facing }),
     recorder: {
       startRecording: async (opts) => {
+        await opts.waitForStart();
         current = { opts, startedAt: Date.now() };
         console.log(`[${name}] ● bắt đầu quay (phiên ${opts.sessionId}, lệch đồng hồ ${opts.clockOffsetMs} ms)`);
       },

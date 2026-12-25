@@ -9,6 +9,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "build": "tsc -p tsconfig.json",
     "db:setup": "node -e \"require('fs').existsSync('.env')||require('fs').copyFileSync('.env.example','.env')\" && prisma db push && prisma generate && tsx --env-file=.env prisma/seed.ts",
+    "db:seed": "tsx --env-file=.env prisma/seed.ts",
     "db:reset": "prisma db push --force-reset && tsx --env-file=.env prisma/seed.ts",
     "cert": "tsx scripts/gen-cert.ts",
     "test:e2e": "tsx --env-file=.env scripts/e2e.ts",

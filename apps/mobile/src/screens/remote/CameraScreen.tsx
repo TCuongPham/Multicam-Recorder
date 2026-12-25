@@ -131,7 +131,8 @@ export function CameraScreen() {
 
   const recording = agent.recordingState === 'recording' || bridge.recording;
   // Camera chạy khi màn hình đang hiển thị, hoặc khi đang quay (không để mất clip khi đổi tab).
-  const isActive = appState === 'active' && (isFocused || recording);
+  // 'inactive' là app vẫn mở nhưng bị che (Trung tâm điều khiển, thông báo): tắt camera lúc này thì clip đang quay mất hình.
+  const isActive = appState !== 'background' && (isFocused || recording);
   const lowStorage = freeBytes !== null && freeBytes < MIN_FREE_STORAGE;
 
   // ----- Gắn camera vào bridge để lệnh từ Controller điều khiển được -----
@@ -143,6 +144,13 @@ export function CameraScreen() {
   useEffect(() => {
     if (!isActive) cameraBridge.setReady(false);
   }, [isActive]);
+
+  // iOS đổi camera ngay trong phiên đang chạy nên không gửi lại onStarted (Android thì có): tự báo sẵn sàng,
+  // nếu không thì lật camera xong máy sẽ không quay được nữa. Effect chạy sau khi <Camera> đã nhận camera mới.
+  const sessionRunning = useRef(false);
+  useEffect(() => {
+    if (Platform.OS === 'ios' && isActive && !bridge.ready && sessionRunning.current) cameraBridge.setReady(true);
+  }, [isActive, bridge.ready, device?.id]);
 
   // Khung hình xem trước ~1 khung/giây cho Controller khi đang ở trong phòng và camera đã sẵn sàng.
   usePreviewSender(cameraRef, agent.inRoom && bridge.ready && isActive && !!device);
@@ -322,11 +330,16 @@ export function CameraScreen() {
           codeScanner={scanning ? codeScanner : undefined}
           onStarted={() => {
             setCameraError(null);
+            sessionRunning.current = true;
             cameraBridge.setReady(true);
           }}
-          onStopped={() => cameraBridge.setReady(false)}
+          onStopped={() => {
+            sessionRunning.current = false;
+            cameraBridge.setReady(false);
+          }}
           onError={(e) => {
             setCameraError(e.message);
+            sessionRunning.current = false;
             cameraBridge.setReady(false);
           }}
         />
@@ -507,7 +520,7 @@ const styles = themedStyles(() => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    backgroundColor: colors.overlay,
+    backgroundColor: colors.rec, // banner đỏ khi máy đang chịu điều khiển từ xa
     borderRadius: radius.xl,
     paddingLeft: spacing.md,
     paddingRight: spacing.sm,

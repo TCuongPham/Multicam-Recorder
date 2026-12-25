@@ -2,6 +2,8 @@ export const MAX_FILE_SIZE = 1073741824; // 1 GB
 export const CHUNK_SIZE = 5 * 1024 * 1024; // 5 MB
 export const MAX_CHUNK_RETRIES = 3;
 export const COMMAND_TTL_MS = 30_000;
+/** Khoảng chờ từ lúc bấm Quay tới mốc bắt đầu chung, đủ để lệnh tới mọi máy trong LAN. */
+export const START_LEAD_MS = 500;
 export const MIN_FREE_STORAGE = 500 * 1024 * 1024; // cảnh báo dưới 500 MB
 export const VERIFY_RESEND_SECONDS = 120;
 export const VERIFY_EXPIRES_SECONDS = 300;

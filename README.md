@@ -68,7 +68,7 @@ PRJ III/
 │   │   │   │                     # UploadSession, UploadChunk, Video, DownloadTicket
 │   │   │   └── seed.ts           # Tạo tài khoản Controller duy nhất: admin / admin
 │   │   ├── scripts/
-│   │   │   ├── e2e.ts            # Kiểm thử đầu-cuối cả 28 API (79 kiểm tra), sinh video thật bằng ffmpeg
+│   │   │   ├── e2e.ts            # Kiểm thử đầu-cuối cả 28 API (121 kiểm tra), sinh video thật bằng ffmpeg
 │   │   │   ├── sim-remote.ts     # Giả lập N máy Remote vào phòng: nhận lệnh, "quay" bằng ffmpeg, tự upload
 │   │   │   └── gen-cert.ts       # Sinh chứng chỉ HTTPS tự ký kèm IP LAN (để web Remote mở được camera)
 │   │   └── src/
@@ -209,6 +209,12 @@ Tạo CSDL, seed tài khoản admin và sinh chứng chỉ HTTPS cho LAN:
 npm run setup
 ```
 
+Cấu hình bảo mật trong `apps/server/.env` (mặc định dùng được ngay cho bài tập lớn):
+
+- `JWT_SECRET`: để trống hoặc còn giá trị mẫu `change-me` thì server tự sinh khóa ngẫu nhiên, lưu ở `storage/jwt-secret`.
+- `ADMIN_PASSWORD`: mật khẩu Controller khi triển khai thật. Controller không dùng được "Quên mật khẩu" trên app; quên thì đặt biến này rồi chạy `npm run db:seed -w @multicam/server`.
+- Mã xác thực của Remote đang trả thẳng trong response theo đặc tả. Triển khai thật cần thay bằng gửi email/SMS.
+
 Sau khi kéo code mới có đổi `prisma/schema.prisma` (ví dụ thêm cột), cập nhật CSDL hiện có mà không mất dữ liệu:
 
 ```bash
@@ -245,7 +251,16 @@ cd apps/mobile
 npx expo run:android
 ```
 
-Thay `run:android` bằng `run:ios` trên macOS, hoặc build bằng EAS. Sau lần build đầu, chỉ cần chạy Metro:
+Trên macOS, build cho iPhone bằng Apple ID miễn phí (bỏ `IOS_FREE_SIGNING=1` nếu có tài khoản Apple Developer):
+
+```bash
+IOS_FREE_SIGNING=1 npx expo prebuild -p ios --clean
+npx expo run:ios --device
+```
+
+App build bằng Xcode 27 cần `plugins/withSceneLifecycle.js` (đã khai báo trong `app.json`). Máy đã có sẵn thư mục `ios/` từ trước thì phải chạy lại lệnh `prebuild` ở trên.
+
+Sau lần build đầu, chỉ cần chạy Metro:
 
 ```bash
 npm run dev:mobile
@@ -253,7 +268,7 @@ npm run dev:mobile
 
 ## Kiểm thử
 
-Kiểm thử đầu-cuối cả 28 API (79 kiểm tra) trên server đang chạy:
+Kiểm thử đầu-cuối cả 28 API (121 kiểm tra) trên server đang chạy:
 
 ```bash
 npm run test:e2e -w @multicam/server
@@ -277,6 +292,7 @@ npm run typecheck
 |---|---|
 | 28 API, mã response | `apps/server/src/routes/*.ts`, `packages/shared/src/codes.ts` |
 | Chống trùng lệnh `client_command_id` (1010) | `routes/rooms.ts` → `dedupe()` |
+| Mọi máy bắt đầu quay cùng mốc giờ server (`start_at`) | `routes/rooms.ts` → `start_recording`, `RemoteAgent.ts` → `waitForStart` |
 | Hàng đợi lệnh, bỏ lệnh trùng hoặc cũ hơn 30 giây, lệch đồng hồ | `packages/shared/src/remote/RemoteAgent.ts` |
 | Upload theo mảnh 5 MB, thử lại 3 lần, tiếp tục từ `missing_chunks` | `packages/shared/src/upload/UploadManager.ts` |
 | Tên file `<recorded_at>__<camera_name>__<session_id>__<local_video_uid>.mp4` + `.jpg` | `packages/shared/src/utils.ts` → `buildClipBaseName` |
