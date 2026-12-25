@@ -47,12 +47,11 @@ export function RoomPage() {
   const limitTooBig = Number(limitText ?? 0) > MAX_RECORDING_SECONDS;
 
   // Mã mời hết hạn → gọi lại create_room để lấy mã mới cho chính phòng này.
+  // So với `now` thay vì hẹn giờ: trang vẽ lại mỗi giây nên bộ hẹn giờ bị đặt lại mãi, mã không bao giờ được đổi.
+  const { refetch: refetchRoom } = roomQuery;
   useEffect(() => {
-    if (!room) return;
-    const ms = Date.parse(room.expires_at) - Date.now();
-    const t = setTimeout(() => void roomQuery.refetch(), Math.max(1000, ms + 500));
-    return () => clearTimeout(t);
-  }, [room, roomQuery]);
+    if (room && !closed && now >= Date.parse(room.expires_at)) void refetchRoom({ cancelRefetch: false });
+  }, [now, room, closed, refetchRoom]);
 
   // Socket: phòng thay đổi → sync_room ngay; nhận khung hình xem trước của từng máy.
   const refreshRef = useRef(view.refresh);
@@ -171,7 +170,8 @@ export function RoomPage() {
     );
   }
   if (roomQuery.isLoading) return <div className="page muted">Đang mở phòng…</div>;
-  if (roomQuery.error || !room) {
+  // Đổi mã mời lỗi mạng thì vẫn giữ trang điều khiển của phòng đang mở.
+  if (!room) {
     return (
       <div className="page">
         <Banner kind="error">{errorText(roomQuery.error)}</Banner>
