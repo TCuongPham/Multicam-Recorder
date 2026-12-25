@@ -93,13 +93,29 @@ function pickTargets<T extends { id: string }>(members: T[], target: 'all' | str
   return target === 'all' ? members : members.filter((m) => target.includes(m.id));
 }
 
+/** Lệnh đang chạy dở (chưa kịp ghi vào ClientCommand), khóa theo user + client_command_id. */
+const runningCommands = new Map<string, Promise<unknown>>();
+
 /** Chống trùng lệnh bằng client_command_id: lần gửi lại trả 1010 kèm kết quả cũ. */
 async function dedupe<T>(userId: string, clientCommandId: string, action: string, exec: () => Promise<T>): Promise<{ data: T; duplicate: boolean }> {
-  const prev = await prisma.clientCommand.findUnique({ where: { userId_clientCommandId: { userId, clientCommandId } } });
-  if (prev) return { data: JSON.parse(prev.response) as T, duplicate: true };
-  const data = await exec();
-  await prisma.clientCommand.create({ data: { id: newId('cc', 12), userId, clientCommandId, action, response: JSON.stringify(data) } });
-  return { data, duplicate: false };
+  // Bấm đúp hoặc gửi lại khi mạng chậm: hai request tới gần như cùng lúc thì request sau chờ kết quả của request trước.
+  const key = `${userId}:${clientCommandId}`;
+  const running = runningCommands.get(key) as Promise<{ data: T }> | undefined;
+  if (running) return { data: (await running).data, duplicate: true };
+
+  const run = (async () => {
+    const prev = await prisma.clientCommand.findUnique({ where: { userId_clientCommandId: { userId, clientCommandId } } });
+    if (prev) return { data: JSON.parse(prev.response) as T, duplicate: true };
+    const data = await exec();
+    await prisma.clientCommand.create({ data: { id: newId('cc', 12), userId, clientCommandId, action, response: JSON.stringify(data) } });
+    return { data, duplicate: false };
+  })();
+  runningCommands.set(key, run);
+  try {
+    return await run;
+  } finally {
+    runningCommands.delete(key);
+  }
 }
 
 // 10. create_room — chỉ Controller; đang có phòng mở thì trả lại đúng phòng cũ.
@@ -160,16 +176,17 @@ roomsRouter.post('/rooms/join', async (req, res) => {
 
   let member = current;
   if (!member) {
-    const count = await prisma.roomMember.count({ where: { roomId: room.id, leftAt: null } });
-    if (count >= room.maxMembers) throw fail(Codes.ROOM_FULL);
     // Vào phòng mới: xóa trạng thái "Đã lưu clip / Đã upload / lỗi" còn sót của phiên trước.
     const resetStatus = device.recordingState === 'recording' ? {} : { recordingState: 'idle', elapsedMs: 0, localVideoUid: null };
-    await prisma.device.update({
-      where: { id: device.id },
-      data: { cameraName: body.camera_name, lastSeen: new Date(), uploadState: 'none', uploadPercent: 0, errorCode: null, ...resetStatus },
-    });
     const created = await prisma.$transaction(async (tx) => {
       const bumped = await tx.room.update({ where: { id: room.id }, data: { revision: { increment: 1 } } });
+      // Đếm trong cùng transaction với lệnh thêm: nhiều máy vào cùng lúc cũng không vượt sức chứa.
+      const count = await tx.roomMember.count({ where: { roomId: room.id, leftAt: null } });
+      if (count >= room.maxMembers) throw fail(Codes.ROOM_FULL);
+      await tx.device.update({
+        where: { id: device.id },
+        data: { cameraName: body.camera_name, lastSeen: new Date(), uploadState: 'none', uploadPercent: 0, errorCode: null, ...resetStatus },
+      });
       return tx.roomMember.create({
         data: {
           id: newId('mb', 8),
@@ -401,12 +418,16 @@ roomsRouter.post('/rooms/:room_id/recording/start', requireController, async (re
     const rejected = members.filter((m) => !isOnline(m.device)).map((m) => m.id);
     if (!online.length) throw fail(Codes.NO_DATA, { reason: 'no_device_online', rejected });
 
-    const session = await prisma.recordingSession.create({
-      data: { id: newSessionCode(), roomId: room.id, config: JSON.stringify(body.config) },
-    });
-    await prisma.room.update({
-      where: { id: room.id },
-      data: { status: 'recording', currentSessionId: session.id, config: JSON.stringify(body.config) },
+    const config = JSON.stringify(body.config);
+    const session = await prisma.$transaction(async (tx) => {
+      const created = await tx.recordingSession.create({ data: { id: newSessionCode(), roomId: room.id, config } });
+      // Chỉ chuyển trạng thái nếu phòng vẫn đang mở: hai lệnh START đồng thời thì đúng một lệnh tạo được phiên.
+      const claimed = await tx.room.updateMany({
+        where: { id: room.id, status: 'open' },
+        data: { status: 'recording', currentSessionId: created.id, config },
+      });
+      if (!claimed.count) throw fail(Codes.INVALID_SESSION_STATE);
+      return created;
     });
     const commandId = await queueCommand({
       roomId: room.id,
@@ -446,7 +467,8 @@ roomsRouter.post('/rooms/:room_id/recording/stop', requireController, async (req
     const stoppedAt = new Date(Math.min(Date.now(), limitAt));
     if (body.target === 'all' || members.length === all.length) {
       await prisma.recordingSession.update({ where: { id: room.currentSessionId }, data: { stoppedAt } });
-      await prisma.room.update({ where: { id: room.id }, data: { status: 'open', currentSessionId: null } });
+      // Lệnh STOP tới trễ không được đóng nhầm phiên mới hơn của phòng.
+      await prisma.room.updateMany({ where: { id: room.id, currentSessionId: room.currentSessionId }, data: { status: 'open', currentSessionId: null } });
     }
     await bumpRevision(room.id);
     // Tổng kết chỉ gồm các máy đã nhận lệnh START của phiên này (máy vào phòng sau thì không có clip).
