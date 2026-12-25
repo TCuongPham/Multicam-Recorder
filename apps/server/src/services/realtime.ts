@@ -42,8 +42,8 @@ export function attachRealtime(servers: HttpServer[]) {
   });
 
   io.on('connection', (socket) => {
-    const auth = socket.data.auth as { userId: string; deviceId: string | null; role: string };
-    void socket.join(`user:${auth.userId}`);
+    const auth = socket.data.auth as { userId: string; deviceId: string | null; sessionId: string; role: string };
+    void socket.join([`user:${auth.userId}`, `session:${auth.sessionId}`]);
     if (auth.deviceId) void socket.join(`device:${auth.deviceId}`);
 
     socket.on('app_state', (active) => {
@@ -87,6 +87,11 @@ export function notifyRoomChanged(ownerId: string, roomId: string, revision: num
 
 export function notifySessionRevoked(userId: string) {
   io?.to(`user:${userId}`).emit('session_revoked');
+}
+
+/** Phiên đăng nhập đã bị thu hồi: ngắt đúng socket của phiên đó để không nhận thêm lệnh và thông báo. */
+export function disconnectSession(sessionId: string) {
+  io?.in(`session:${sessionId}`).disconnectSockets(true);
 }
 
 /** Gửi thông báo qua socket (app đang chạy tự hiện thông báo cục bộ, kể cả khi mạng LAN không có Internet). */

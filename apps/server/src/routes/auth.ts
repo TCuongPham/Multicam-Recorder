@@ -23,7 +23,7 @@ import { fail, parse, send } from '../lib/http';
 import { hashPassword, randomToken, sha256, signAccessToken, verifyPassword } from '../lib/security';
 import { auth, requireAuth } from '../middleware/auth';
 import { removeFiles } from '../services/media';
-import { notifySessionRevoked } from '../services/realtime';
+import { disconnectSession, notifySessionRevoked } from '../services/realtime';
 import { leaveAllRooms } from '../services/rooms';
 import { issueTokens, upsertDevice, userInfo } from '../services/tokens';
 
@@ -204,6 +204,7 @@ authRouter.post('/auth/logout', requireAuth, async (req, res) => {
   if (a.deviceId) await leaveAllRooms([a.deviceId]);
   if (a.deviceId) await prisma.pushSubscription.deleteMany({ where: { deviceId: a.deviceId } });
   await prisma.authSession.update({ where: { id: a.sessionId }, data: { revokedAt: new Date() } });
+  disconnectSession(a.sessionId);
   send(res, {});
 });
 
@@ -218,6 +219,7 @@ authRouter.post('/auth/logout/token', async (req, res) => {
       await prisma.pushSubscription.deleteMany({ where: { deviceId: session.deviceId } });
     }
     await prisma.authSession.update({ where: { id: session.id }, data: { revokedAt: new Date() } });
+    disconnectSession(session.id);
   }
   send(res, {});
 });
