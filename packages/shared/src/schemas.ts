@@ -182,10 +182,11 @@ export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 
 // ---------- D. Upload ----------
 export const uploadMetadataSchema = z.object({
-  local_video_uid: z.string().min(1).max(64),
+  // Hai mã này nằm trong tên file clip nên chỉ nhận ký tự an toàn (không có "/", "..", dấu nháy).
+  local_video_uid: z.string().regex(/^[\w-]{1,64}$/),
   device_id: z.string().min(1),
   camera_name: z.string().min(1).max(40),
-  session_id: z.string().nullable().optional(),
+  session_id: z.string().regex(/^\w{1,32}$/).nullable().optional(),
   recorded_at: z.string().datetime(),
   duration_ms: z.number().int().min(0),
   resolution: z.string().max(20),

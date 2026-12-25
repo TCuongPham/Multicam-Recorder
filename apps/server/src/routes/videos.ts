@@ -179,6 +179,8 @@ videosRouter.put(
     const expected = expectedChunkSize(Number(upload.fileSize), upload.chunkSize, index);
     if (body.length !== expected) throw fail(Codes.PARAM_VALUE_INVALID, { field: 'chunk', expected, received: body.length });
     if (sha256(body) !== checksum.toLowerCase()) throw fail(Codes.CHECKSUM_MISMATCH, { chunk_index: index });
+    // File MP4 luôn mở đầu bằng box "ftyp": chặn ngay file khác bị đổi đuôi thành .mp4.
+    if (index === 0 && body.toString('latin1', 4, 8) !== 'ftyp') throw fail(Codes.PARAM_VALUE_INVALID, { field: 'file', reason: 'not_mp4' });
 
     try {
       await fs.mkdir(chunkDir(upload.id), { recursive: true });
@@ -242,8 +244,10 @@ videosRouter.post('/videos/uploads/:upload_id/complete', requireAuth, async (req
     localVideoUid: meta.local_video_uid,
   });
   await fs.mkdir(dirs.videos, { recursive: true });
-  const finalPath = path.join(dirs.videos, `${baseName}.mp4`);
-  const thumbPath = path.join(dirs.videos, `${baseName}.jpg`);
+  // Tên file trên đĩa do server cấp: metadata từ client không thể trỏ ra ngoài thư mục hay ghi đè clip khác.
+  const videoId = newId('vd', 8);
+  const finalPath = path.join(dirs.videos, `${videoId}.mp4`);
+  const thumbPath = path.join(dirs.videos, `${videoId}.jpg`);
 
   // Ghép mảnh tuần tự và băm toàn file trong cùng một lượt đọc.
   const hash = crypto.createHash('sha256');
@@ -274,9 +278,9 @@ videosRouter.post('/videos/uploads/:upload_id/complete', requireAuth, async (req
   const recordedAt = new Date(meta.recorded_at);
   const stamp = compactTimestamp(recordedAt.toISOString()); // 20260803T142530Z
 
-  const video = await prisma.video.create({
+  const created = prisma.video.create({
     data: {
-      id: newId('vd', 8),
+      id: videoId,
       userId: upload.userId,
       deviceId: upload.deviceId,
       roomId: session?.roomId ?? null,
@@ -296,6 +300,13 @@ videosRouter.post('/videos/uploads/:upload_id/complete', requireAuth, async (req
       recordedAt,
       clockOffsetMs: Math.round(meta.clock_offset_ms ?? 0),
     },
+  });
+  // Client gửi lại complete khi lần trước chưa xong: bỏ file vừa ghép thừa, trả về clip đã tạo.
+  const video = await created.catch(async (e: unknown) => {
+    await removeFiles(finalPath, thumbPath);
+    const existing = await prisma.video.findFirst({ where: { userId: upload.userId, localVideoUid: upload.localVideoUid, checksum: upload.checksum } });
+    if (!existing) throw e;
+    return existing;
   });
   await prisma.uploadSession.update({ where: { id: upload.id }, data: { status: 'completed', videoId: video.id } });
   await prisma.uploadChunk.deleteMany({ where: { uploadId: upload.id } });
