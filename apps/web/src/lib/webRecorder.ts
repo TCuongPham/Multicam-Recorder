@@ -136,7 +136,15 @@ export class WebRecorder implements RecorderAdapter {
     const next = facing === 'toggle' ? (this.state.facing === 'front' ? 'back' : 'front') : facing;
     if (this.active) throw new Error('CAMERA_BUSY_RECORDING');
     if (next === this.state.facing && this.state.stream) return;
-    await this.openStream(next);
+    // Nhiều điện thoại chỉ mở được một camera mỗi lúc: đóng camera cũ trước, mở camera mới lỗi thì quay lại camera cũ.
+    const previous = this.state.facing;
+    this.releaseStream();
+    try {
+      await this.openStream(next);
+    } catch (e) {
+      await this.openStream(previous);
+      throw e;
+    }
   }
 
   /** Controller đổi cấu hình khi chưa quay: mở lại camera theo độ phân giải / fps mới. */
