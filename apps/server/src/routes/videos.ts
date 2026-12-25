@@ -56,13 +56,14 @@ function mediaUrls(req: Request, v: Pick<Video, 'id' | 'thumbPath'>) {
   return { url: baseUrl(req) + video.url, thumbnail_url: thumb ? baseUrl(req) + thumb.url : null };
 }
 
-/** Controller thấy clip của mọi máy từng vào phòng của mình; Remote chỉ thấy clip của chính mình. */
+/**
+ * Controller chỉ thấy clip quay trong phiên của phòng mình; Remote chỉ thấy clip của chính mình.
+ * Không lọc theo thiết bị: clip cá nhân quay trước khi vào hoặc sau khi rời phòng là của riêng Remote.
+ */
 async function visibleWhere(a: AuthContext): Promise<Prisma.VideoWhereInput> {
   if (a.role !== 'controller') return { userId: a.userId };
   const rooms = await prisma.room.findMany({ where: { ownerId: a.userId }, select: { id: true } });
-  const roomIds = rooms.map((r) => r.id);
-  const members = await prisma.roomMember.findMany({ where: { roomId: { in: roomIds } }, select: { deviceId: true }, distinct: ['deviceId'] });
-  return { OR: [{ roomId: { in: roomIds } }, { deviceId: { in: members.map((m) => m.deviceId) } }] };
+  return { roomId: { in: rooms.map((r) => r.id) } };
 }
 
 async function findVisibleVideo(a: AuthContext, videoId: string) {
@@ -94,6 +95,8 @@ function videoItem(req: Request, v: Video) {
 async function deleteVideo(v: Video) {
   await removeFiles(v.filePath, v.thumbPath);
   await prisma.video.delete({ where: { id: v.id } });
+  // Clip đã xóa thì hủy lượt tải còn treo, nếu không Controller phải chờ hết hạn mới tải được clip khác.
+  await prisma.downloadTicket.deleteMany({ where: { videoId: v.id } });
 }
 
 // ---------- D. Tự động upload ----------
@@ -312,6 +315,7 @@ videosRouter.post('/videos/uploads/:upload_id/complete', requireAuth, async (req
   await prisma.uploadChunk.deleteMany({ where: { uploadId: upload.id } });
   await fs.rm(chunkDir(upload.id), { recursive: true, force: true });
   send(res, completeResult(req, video));
+  if (!video.roomId) return; // clip cá nhân: không báo cho Controller
   // Báo Controller có clip mới (các clip cùng phiên gộp chung một thông báo nhờ tag).
   const secs = Math.round(durationMs / 1000);
   notifyUsers(await controllerIds(), {
