@@ -68,6 +68,14 @@ authRouter.post('/auth/signup', async (req, res) => {
   send(res, { user_id: user.id, email: user.email, phone: user.phone, account_role: 'remote', verify_required: '1' });
 });
 
+/**
+ * Mã xác thực được trả ngay trong response (đặc tả cho phép), nên ai cũng lấy được mã của người khác.
+ * Controller quản lý toàn bộ phòng và video: chỉ đặt lại mật khẩu được trên máy chủ (ADMIN_PASSWORD, xem .env.example).
+ */
+function rejectControllerReset(user: { role: string }) {
+  if (user.role === 'controller') throw fail(Codes.NOT_ACCESS, { reason: 'controller_reset_on_server_only' });
+}
+
 // 2. get_verify_code — dùng chung cho đăng ký và quên mật khẩu.
 authRouter.post('/auth/verify-code', async (req, res) => {
   const body = parse(getVerifyCodeSchema, req.body);
@@ -75,6 +83,7 @@ authRouter.post('/auth/verify-code', async (req, res) => {
   const user = await findByAccount(target);
   if (!user) throw fail(Codes.USER_NOT_VALIDATED, { field: body.email ? 'email' : 'phone' });
   if (body.purpose === 'signup' && user.active) throw fail(Codes.PARAM_VALUE_INVALID, { field: 'email', reason: 'Account already active' });
+  if (body.purpose === 'forgot_password') rejectControllerReset(user);
   if (body.purpose === 'forgot_password' && !user.active) throw fail(Codes.USER_NOT_VALIDATED, { verify_required: '1' });
 
   const last = await prisma.verifyCode.findFirst({ where: { target, purpose: body.purpose }, orderBy: { createdAt: 'desc' } });
@@ -165,6 +174,7 @@ authRouter.post('/auth/password/forgot', async (req, res) => {
   const target = (body.email ?? body.phone)!.trim().toLowerCase();
   const user = await findByAccount(target);
   if (!user) throw fail(Codes.USER_NOT_VALIDATED);
+  rejectControllerReset(user);
   await consumeCode(target, 'forgot_password', body.code_verify);
   await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(body.new_password) } });
   await prisma.authSession.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
@@ -224,6 +234,8 @@ authRouter.delete('/users/me', requireAuth, async (req, res) => {
   await leaveAllRooms(user.devices.map((d) => d.id));
   for (const v of user.videos) await removeFiles(v.filePath, v.thumbPath);
   for (const u of user.uploads) await fs.rm(path.join(dirs.uploads, u.id), { recursive: true, force: true }).catch(() => undefined);
+  if (user.avatarPath) await removeFiles(path.join(dirs.avatars, user.avatarPath));
+  await prisma.verifyCode.deleteMany({ where: { target: { in: [user.email, user.phone].filter((t) => t !== null) } } });
   await prisma.user.delete({ where: { id: user.id } }); // cascade: thiết bị, phiên, video, upload
   notifySessionRevoked(user.id);
   send(res, { deleted_at: new Date().toISOString() });
