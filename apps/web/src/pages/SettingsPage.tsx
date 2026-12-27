@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, Codes, MAX_AVATAR_BYTES, cameraNameSchema, changePasswordSchema, confirmPasswordErrors, fieldErrors, updateProfileSchema } from '@multicam/shared';
 import { IconBell, IconMoon, IconPencil, IconTrash } from '../components/icons';
 import { useTheme } from '../lib/theme';
-import { Avatar, Banner, Field, Modal, errorText, idle } from '../components/ui';
-import { api, deviceName } from '../lib/platform';
+import { Avatar, Banner, Field, Modal, errorText, idle, useConfirm } from '../components/ui';
+import { api } from '../lib/platform';
 import { disablePush, enablePush, isPushEnabled, pushSupported } from '../lib/push';
 import { useOnline, useSession } from '../lib/session';
 
@@ -23,9 +23,24 @@ export function SettingsPage() {
   const { session, signOut, runtime } = useSession();
   const online = useOnline();
   const isController = session?.role === 'controller';
+  const { confirm, dialog } = useConfirm();
+
+  // Hỏi lại trước khi đăng xuất; máy Remote đang ở trong phòng thì báo sẽ rời phòng.
+  const askSignOut = async () => {
+    const agent = runtime?.agent.getState();
+    const note = agent?.recordingState === 'recording' ? 'Máy đang quay sẽ dừng và rời phòng.' : agent?.inRoom ? 'Máy sẽ rời phòng đang tham gia.' : null;
+    const ok = await confirm(
+      'Đăng xuất?',
+      <p>
+        {note ? `${note} ` : ''}Bạn cần đăng nhập lại để dùng tiếp.
+      </p>,
+    );
+    if (ok) void signOut();
+  };
 
   return session ? (
     <div className="page narrow">
+      {dialog}
       <h1>Cài đặt</h1>
       <ProfileCard key={session.user.id} />
       {!isController && runtime ? <CameraNameCard /> : null}
@@ -33,7 +48,7 @@ export function SettingsPage() {
       <NotificationCard />
       <PasswordCard />
       <section className="card">
-        <button className="btn btn-block" onClick={() => void signOut()}>
+        <button className="btn btn-block" onClick={() => void askSignOut()}>
           Đăng xuất{!online ? ' (ngoại tuyến)' : ''}
         </button>
       </section>
@@ -230,7 +245,6 @@ function ThemeCard() {
 
 // ---------- Thông báo đẩy ----------
 function NotificationCard() {
-  const { session } = useSession();
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -267,14 +281,6 @@ function NotificationCard() {
         </div>
         <button className={`switch ${on ? 'on' : ''}`} role="switch" aria-checked={on} aria-label="Thông báo" disabled={busy || !supported} onClick={() => void toggle()} />
       </div>
-      {session ? (
-        <p className="muted small notify-target">
-          Tài khoản <strong>{session.user.email || session.user.phone || `${session.user.last_name} ${session.user.first_name}`}</strong> (
-          {session.role === 'controller' ? 'Controller' : 'Remote'}) - <strong>{deviceName()}</strong> · {location.host}
-          <br />
-          Mỗi địa chỉ trang (vd. localhost và IP mạng LAN) là một đăng ký riêng: đăng xuất hoặc tắt ở địa chỉ không dùng nữa để không nhận nhầm.
-        </p>
-      ) : null}
     </section>
   );
 }

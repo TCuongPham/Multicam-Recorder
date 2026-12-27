@@ -49,7 +49,10 @@ export function attachRealtime(servers: HttpServer[]) {
     socket.on('app_state', (active) => {
       if (auth.deviceId) appSockets.set(socket.id, { deviceId: auth.deviceId, active: active === true });
     });
-    socket.on('disconnect', () => appSockets.delete(socket.id));
+    socket.on('disconnect', () => {
+      appSockets.delete(socket.id);
+      if (auth.deviceId && !deviceConnected(auth.deviceId)) onDeviceOffline?.(auth.deviceId);
+    });
 
     // Máy Remote gửi khung hình xem trước → chuyển tiếp cho Controller chủ phòng (không lưu lại).
     let lastFrameAt = 0;
@@ -73,6 +76,17 @@ export function attachRealtime(servers: HttpServer[]) {
 }
 
 /** Thành viên rời/vào phòng → bỏ cache để khung hình không gửi nhầm phòng. */
+let onDeviceOffline: ((deviceId: string) => void) | null = null;
+/** Gọi khi một thiết bị không còn socket nào (đóng tab, tắt app, mất mạng). */
+export function setOnDeviceOffline(fn: (deviceId: string) => void) {
+  onDeviceOffline = fn;
+}
+
+/** Thiết bị còn ít nhất một socket đang mở. */
+export function deviceConnected(deviceId: string): boolean {
+  return (io?.sockets.adapter.rooms.get(`device:${deviceId}`)?.size ?? 0) > 0;
+}
+
 export function forgetMembership(deviceId: string) {
   membershipCache.delete(deviceId);
 }

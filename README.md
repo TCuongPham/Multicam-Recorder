@@ -68,7 +68,7 @@ PRJ III/
 │   │   │   │                     # UploadSession, UploadChunk, Video, DownloadTicket
 │   │   │   └── seed.ts           # Tạo tài khoản Controller duy nhất: admin / admin
 │   │   ├── scripts/
-│   │   │   ├── e2e.ts            # Kiểm thử đầu-cuối cả 28 API (121 kiểm tra), sinh video thật bằng ffmpeg
+│   │   │   ├── e2e.ts            # Kiểm thử đầu-cuối cả 28 API (123 kiểm tra), sinh video thật bằng ffmpeg
 │   │   │   ├── sim-remote.ts     # Giả lập N máy Remote vào phòng: nhận lệnh, "quay" bằng ffmpeg, tự upload
 │   │   │   └── gen-cert.ts       # Sinh chứng chỉ HTTPS tự ký kèm IP LAN (để web Remote mở được camera)
 │   │   └── src/
@@ -268,7 +268,7 @@ npm run dev:mobile
 
 ## Kiểm thử
 
-Kiểm thử đầu-cuối cả 28 API (121 kiểm tra) trên server đang chạy:
+Kiểm thử đầu-cuối cả 28 API (123 kiểm tra) trên server đang chạy:
 
 ```bash
 npm run test:e2e -w @multicam/server
@@ -338,6 +338,8 @@ Có hai đường, chạy song song:
 
 - **Lật camera:** tài liệu mâu thuẫn. Danh sách 15 chức năng ghi "Controller điều khiển được việc này", còn phần chức năng bên lề ghi "Controller không điều khiển được". Bản này làm cả hai: máy Remote luôn tự lật được, và có thêm API mở rộng `POST /rooms/{room_id}/camera` (ngoài 28 API) để Controller ra lệnh lật.
 - **Số máy tối đa:** `create_room` nhận `max_members` (mặc định 8, tối đa 32). Màn Điều khiển (web và app) có ô "Số máy tối đa" để đổi bất cứ lúc nào qua API mở rộng `POST /rooms/{room_id}/settings`; không giảm được dưới số máy đang trong phòng. Giá trị chọn lần trước được dùng khi tạo phòng mới.
+- **Cấu hình quay của máy Remote:** ngoài phòng, máy Remote tự chọn độ phân giải / fps (lưu trên máy, khóa khi đang quay). Vào phòng thì tự theo cấu hình của Controller, rời phòng thì quay lại lựa chọn của máy.
+- **Phiên quay không còn máy:** đang quay mà mọi máy Remote rời phòng, bị loại hoặc mất kết nối (đóng tab, tắt app; khoảng 10–15 giây), server tự kết thúc phiên để nút Quay của Controller trở lại.
 - **Kiểu dữ liệu response:** giữ nguyên như ví dụ JSON trong tài liệu, kể cả các chỗ trả số dạng chuỗi (`"next_sync_in": "3"`, `"battery_level": "87"`).
 - **Mã xác thực:** đặc tả cho phép trả mã trong response. Server còn in mã ra log để mô phỏng việc gửi email/SMS.
 - **Lỗi không có mã riêng:** sai mật khẩu trả `1004` kèm `data.field = "password"`; tài khoản bị khóa trả `1009`; start khi không có máy nào online trả `9994`.

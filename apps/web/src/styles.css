@@ -1426,6 +1426,26 @@ h2 {
   opacity: 0.5;
   box-shadow: none;
 }
+/* Nút Quay: nền đỏ chữ trắng (khai báo sau .btn ở trên để không bị nền xám đè, nhất là ở chế độ sáng). */
+.btn-record {
+  background: var(--rec-solid);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 8px 20px -10px var(--rec-solid);
+}
+.btn-record:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--rec-solid) 88%, #000);
+}
+/* Chưa quay được (chưa có máy trực tuyến): nút xám, chữ mờ nhưng vẫn đọc được ở cả hai chế độ. */
+.btn-record:disabled {
+  background: var(--surface-3);
+  color: var(--muted);
+  box-shadow: none;
+  opacity: 1;
+}
+.btn-record:disabled .rec-glyph {
+  background: var(--muted);
+}
 
 /* Đăng nhập */
 .auth-card {
@@ -1606,6 +1626,5 @@ h2 {
   line-height: 1.35;
 }
 
-.notify-target { margin: 10px 0 0; line-height: 1.55; }
 
 .theme-toggle { width: 34px; height: 34px; padding: 0; display: inline-grid; place-items: center; border-radius: var(--pill); }

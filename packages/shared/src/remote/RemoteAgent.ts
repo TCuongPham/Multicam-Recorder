@@ -25,6 +25,14 @@ export interface RecorderAdapter {
   applyConfig?(config: { resolution: string; fps: number }): void;
 }
 
+export interface CaptureConfig {
+  resolution: string;
+  fps: number;
+}
+
+export const DEFAULT_CAPTURE_CONFIG: CaptureConfig = { resolution: '1920x1080', fps: 30 };
+const LOCAL_CONFIG_KEY = 'remote.local_config';
+
 export interface DeviceStatus {
   battery_level: number | null;
   is_charging: 0 | 1;
@@ -55,6 +63,8 @@ export interface RemoteAgentState {
   roomSessionId: string | null;
   /** Cấu hình quay Controller đang chọn cho phòng. */
   roomConfig: RoomConfig | null;
+  /** Cấu hình quay máy tự chọn, dùng khi không ở trong phòng (vào phòng thì theo Controller). */
+  localConfig: CaptureConfig;
   recordingState: RecordingState;
   recordingSessionId: string | null;
   recordingStartedAt: number | null;
@@ -90,6 +100,7 @@ export class RemoteAgent {
     memberId: null,
     roomSessionId: null,
     roomConfig: null,
+    localConfig: DEFAULT_CAPTURE_CONFIG,
     recordingState: 'idle',
     recordingSessionId: null,
     recordingStartedAt: null,
@@ -132,8 +143,36 @@ export class RemoteAgent {
     } catch {
       this.executed = [];
     }
+    try {
+      const saved = JSON.parse((await this.deps.kv.get(LOCAL_CONFIG_KEY)) || 'null') as CaptureConfig | null;
+      if (saved && typeof saved.resolution === 'string' && Number.isFinite(saved.fps)) this.set({ localConfig: { resolution: saved.resolution, fps: saved.fps } });
+    } catch {
+      // giữ mặc định
+    }
     this.set({ deviceId, running: true, paused: false });
+    if (!this.state.inRoom) this.applyLocalConfig();
     void this.syncNow();
+  }
+
+  /**
+   * Máy tự đổi độ phân giải / fps: chỉ khi không ở trong phòng và không đang quay.
+   * Lưu trên máy; vào phòng thì theo cấu hình của Controller, rời phòng thì quay lại cấu hình này.
+   */
+  setLocalConfig(config: CaptureConfig): boolean {
+    if (this.state.inRoom || this.state.recordingState === 'recording') return false;
+    this.set({ localConfig: { resolution: config.resolution, fps: config.fps } });
+    void this.deps.kv.set(LOCAL_CONFIG_KEY, JSON.stringify(this.state.localConfig)).catch(() => undefined);
+    this.applyLocalConfig();
+    return true;
+  }
+
+  /** Không ở trong phòng: đưa camera về cấu hình máy tự chọn (đang quay thì bỏ qua, nhịp sync sau áp dụng lại). */
+  private applyLocalConfig() {
+    const c = this.state.localConfig;
+    const key = `${c.resolution}|${c.fps}`;
+    if (this.state.recordingState === 'recording' || key === this.appliedConfigKey) return;
+    this.appliedConfigKey = key;
+    this.deps.recorder.applyConfig?.({ resolution: c.resolution, fps: c.fps });
   }
 
   stop() {
@@ -242,6 +281,7 @@ export class RemoteAgent {
       roomSessionId: inRoom ? rs.session_id : null,
     });
     if (inRoom && rs.config) this.applyRoomConfig(rs.config);
+    else if (!inRoom) this.applyLocalConfig();
 
     if (res.session_revoked === '1') {
       this.stop();
@@ -398,6 +438,7 @@ export class RemoteAgent {
   markLeftRoom() {
     this.set({ inRoom: false, roomId: null, roomName: null, memberId: null, roomSessionId: null, roomConfig: null });
     this.resetFinishedStatus();
+    this.applyLocalConfig();
   }
 
   markJoinedRoom(roomId: string, roomName: string, memberId: string) {

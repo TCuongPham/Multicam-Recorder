@@ -7,9 +7,9 @@ import path from 'node:path';
 import { createApp } from './app';
 import { initDb, prisma } from './db';
 import { dirs, env } from './env';
-import { attachRealtime } from './services/realtime';
+import { attachRealtime, setOnDeviceOffline } from './services/realtime';
 import { checkOfflineRecorders } from './services/roomAlerts';
-import { finalizeClosingRooms } from './services/rooms';
+import { finalizeClosingRooms, handleDeviceOffline, stopIdleRecordingRooms } from './services/rooms';
 
 function lanAddresses(): string[] {
   return Object.values(os.networkInterfaces())
@@ -74,6 +74,8 @@ async function main() {
 
   setInterval(() => void finalizeClosingRooms().catch((e) => console.error('[job] closing rooms', e)), 5000);
   setInterval(() => void checkOfflineRecorders().catch((e) => console.error('[job] offline alerts', e)), 5000);
+  setInterval(() => void stopIdleRecordingRooms().catch((e) => console.error('[job] idle recording rooms', e)), 5000);
+  setOnDeviceOffline(handleDeviceOffline);
   setInterval(() => void cleanupExpiredUploads().catch((e) => console.error('[job] cleanup', e)), 10 * 60_000);
 
   const ips = lanAddresses();

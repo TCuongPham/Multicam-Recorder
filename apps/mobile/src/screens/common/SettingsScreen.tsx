@@ -3,7 +3,6 @@ import { ActivityIndicator, Alert, Switch, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type * as ImagePickerModule from 'expo-image-picker';
-import * as Device from 'expo-device';
 import { cameraNameSchema, fieldErrors, updateProfileSchema } from '@multicam/shared';
 import { useStore } from '@multicam/shared/react';
 import { errorMessage } from '../../services/api';
@@ -386,16 +385,6 @@ export function SettingsScreen() {
         </Row>
         {pushMessage ? <Text style={[typo.caption, { color: colors.warning }]}>{pushMessage}</Text> : null}
         {pushNote && pushOn ? <Text style={[typo.caption, { color: colors.muted }]}>{pushNote}</Text> : null}
-        {info?.user ? (
-          <Text style={[typo.caption, { color: colors.muted }]}>
-            Tài khoản{' '}
-            <Text style={[typo.caption, { color: colors.text, ...type(600) }]}>
-              {info.user.email || info.user.phone || `${info.user.last_name} ${info.user.first_name}`}
-            </Text>{' '}
-            ({info.role === 'controller' ? 'Controller' : 'Remote'}) -{' '}
-            <Text style={[typo.caption, { color: colors.text, ...type(600) }]}>{Device.deviceName || Device.modelName || 'máy này'}</Text>
-          </Text>
-        ) : null}
       </Card>
 
       <Card style={{ gap: 6 }}>

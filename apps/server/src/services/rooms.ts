@@ -2,7 +2,7 @@ import { COMMAND_TTL_MS, type CommandType, type PendingCommand, type RoomConfig 
 import type { Room } from '@prisma/client';
 import { prisma } from '../db';
 import { newId } from '../lib/ids';
-import { forgetMembership, notifyRoomChanged, pushCommand } from './realtime';
+import { deviceConnected, forgetMembership, notifyRoomChanged, pushCommand } from './realtime';
 import { alertMemberLeft } from './roomAlerts';
 
 /** Tăng revision của phòng (dùng cho tham số since của sync_room). */
@@ -121,7 +121,52 @@ export async function markMemberLeft(memberId: string, reason: 'left' | 'kicked'
   }));
   // Remote tự rời / đăng xuất / xóa tài khoản → báo Controller chủ phòng (bị loại / đóng phòng là do Controller làm).
   if (reason === 'left') alertMemberLeft({ roomId: member.roomId, deviceId: member.deviceId, cameraName: member.cameraName });
+  // Máy cuối cùng rời / bị loại khi đang quay → kết thúc phiên.
+  if (reason !== 'closed') await stopSessionIfNoRecorders(member.roomId);
   return left;
+}
+
+/** Máy không còn socket thì chỉ coi là còn kết nối nếu vừa sync (nhịp sync ~3 giây). */
+const RECENT_SYNC_MS = 8000;
+
+/**
+ * Phòng đang quay mà không còn máy Remote nào trong phòng còn kết nối (đều rời phòng, bị loại,
+ * đóng tab / mất mạng): server tự kết thúc phiên để nút Quay của Controller trở lại, không quay tiếp.
+ */
+export async function stopSessionIfNoRecorders(roomId: string) {
+  const room = await prisma.room.findUnique({ where: { id: roomId } });
+  if (!room || room.status !== 'recording' || !room.currentSessionId) return;
+  const sessionId = room.currentSessionId;
+  const members = await activeMembers(roomId);
+  const now = Date.now();
+  const alive = members.some((m) => deviceConnected(m.deviceId) || (m.device.lastSeen && now - m.device.lastSeen.getTime() < RECENT_SYNC_MS));
+  if (alive) return;
+  const session = await prisma.recordingSession.findUnique({ where: { id: sessionId } });
+  const stoppedAt = new Date(Math.max(session?.startedAt.getTime() ?? 0, now));
+  const updated = await prisma.room.updateMany({ where: { id: roomId, currentSessionId: sessionId }, data: { status: 'open', currentSessionId: null } });
+  if (!updated.count) return;
+  await prisma.recordingSession.update({ where: { id: sessionId }, data: { stoppedAt } });
+  // Máy mất kết nối nhận lệnh dừng khi kết nối lại (nếu vẫn còn đang quay).
+  if (members.length) {
+    await queueCommand({ roomId, deviceIds: members.map((m) => m.deviceId), type: 'stop_record', payload: { session_id: sessionId, reason: 'no_devices' } });
+  }
+  await bumpRevision(roomId);
+}
+
+/** Quét các phòng đang quay (chạy định kỳ). */
+export async function stopIdleRecordingRooms() {
+  const rooms = await prisma.room.findMany({ where: { status: 'recording' }, select: { id: true } });
+  for (const r of rooms) await stopSessionIfNoRecorders(r.id);
+}
+
+/** Thiết bị vừa mất hết socket: chờ một chút (có thể kết nối lại / vẫn sync) rồi xét phòng của nó. */
+export function handleDeviceOffline(deviceId: string) {
+  setTimeout(() => {
+    void (async () => {
+      const m = await activeMembership(deviceId);
+      if (m) await stopSessionIfNoRecorders(m.roomId);
+    })().catch((e) => console.error('[rooms] device offline', e));
+  }, RECENT_SYNC_MS + 1000);
 }
 
 /** Rời mọi phòng đang tham gia (đăng xuất / xóa tài khoản). */

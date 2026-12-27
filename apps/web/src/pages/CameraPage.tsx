@@ -9,6 +9,9 @@ import { storageFree, type RemoteRuntime } from '../lib/remoteRuntime';
 import { useSession } from '../lib/session';
 import { supportedMp4Type } from '../lib/webRecorder';
 
+const RESOLUTIONS = ['1280x720', '1920x1080', '3840x2160'];
+const FPS_OPTIONS = [24, 30, 60];
+
 /** Màn quay của máy Remote. */
 export function CameraPage() {
   const { runtime } = useSession();
@@ -100,7 +103,8 @@ function CameraView({ runtime }: { runtime: RemoteRuntime }) {
     setError(null);
     if (recording) return runtime.agent.stopRecording();
     if (lowStorage) return setError(`Bộ nhớ còn dưới ${formatBytes(MIN_FREE_STORAGE)}`);
-    await runtime.agent.startRecording({ sessionId: null, resolution: '1920x1080', fps: 30, maxDurationSec: 0 });
+    const { resolution, fps } = runtime.agent.getState().localConfig;
+    await runtime.agent.startRecording({ sessionId: null, resolution, fps, maxDurationSec: 0 });
     if (runtime.agent.getState().recordingState === 'failed') setError(`Lỗi quay: ${runtime.agent.getState().errorCode}`);
   };
 
@@ -171,6 +175,36 @@ function CameraView({ runtime }: { runtime: RemoteRuntime }) {
           <span className="round-btn ghost">{rec.facing === 'front' ? 'Trước' : 'Sau'}</span>
         </div>
       </div>
+
+      {/* Ngoài phòng: máy tự chọn cấu hình quay. Vào phòng thì theo cấu hình của Controller. */}
+      {!agent.inRoom ? (
+        <section className="card controls-row">
+          <label className="field compact">
+            <span>Độ phân giải</span>
+            <select
+              value={agent.localConfig.resolution}
+              disabled={recording}
+              onChange={(e) => runtime.agent.setLocalConfig({ ...agent.localConfig, resolution: e.target.value })}
+            >
+              {RESOLUTIONS.map((r) => (
+                <option key={r}>{r}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field compact">
+            <span>FPS</span>
+            <select
+              value={agent.localConfig.fps}
+              disabled={recording}
+              onChange={(e) => runtime.agent.setLocalConfig({ ...agent.localConfig, fps: Number(e.target.value) })}
+            >
+              {FPS_OPTIONS.map((f) => (
+                <option key={f}>{f}</option>
+              ))}
+            </select>
+          </label>
+        </section>
+      ) : null}
 
       <UploadMiniCard uploads={runtime.uploads} />
 

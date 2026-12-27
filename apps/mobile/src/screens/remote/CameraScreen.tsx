@@ -27,6 +27,7 @@ import {
   Banner,
   Button,
   Checkbox,
+  Chips,
   Field,
   Icon,
   PressableScale,
@@ -37,6 +38,9 @@ import {
   useKeyboardOverlap,
 } from '../../ui/components';
 import { colors, font, radius, spacing, type, typo, themedStyles } from '../../ui/theme';
+
+const RESOLUTIONS = ['1280x720', '1920x1080', '3840x2160'] as const;
+const FPS_OPTIONS = [24, 30, 60] as const;
 
 function parseResolution(res: string): { width: number; height: number } {
   const [w, h] = res.split('x').map(Number);
@@ -103,6 +107,8 @@ export function CameraScreen() {
   const [freeBytes, setFreeBytes] = useState<number | null>(null);
   const [scanning, setScanning] = useState(false);
   const [joinOpen, setJoinOpen] = useState(false);
+  /** Tấm chọn độ phân giải / fps (chỉ khi không ở trong phòng và không đang quay). */
+  const [configOpen, setConfigOpen] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
   const [cameraName, setName] = useState('');
   const [consent, setConsent] = useState(false);
@@ -298,10 +304,11 @@ export function CameraScreen() {
       return;
     }
     if (!micPerm.hasPermission) await micPerm.requestPermission();
+    const { resolution, fps: localFps } = remoteAgent.getState().localConfig;
     await remoteAgent.startRecording({
       sessionId: null,
-      resolution: bridge.config.resolution,
-      fps: bridge.config.fps,
+      resolution,
+      fps: localFps,
       maxDurationSec: 0,
     });
   }
@@ -371,11 +378,19 @@ export function CameraScreen() {
               <RecTimer startedAt={agent.recordingStartedAt} />
             </View>
           ) : null}
-          <View style={styles.pill}>
+          {/* Ngoài phòng: chạm để tự chọn cấu hình quay. Trong phòng: theo cấu hình của Controller. */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Đổi độ phân giải và FPS"
+            disabled={agent.inRoom || recording}
+            onPress={() => setConfigOpen(true)}
+            style={styles.pill}
+          >
             <Text style={styles.pillText}>
               {bridge.config.resolution} · {bridge.config.fps}fps
             </Text>
-          </View>
+            {!agent.inRoom && !recording ? <Icon name="settings" size={12} color={colors.onMedia} /> : null}
+          </Pressable>
         </View>
         {lowStorage ? (
           <Banner kind="danger">{`Bộ nhớ còn ${formatBytes(freeBytes)}`}</Banner>
@@ -507,6 +522,35 @@ export function CameraScreen() {
             </ScrollView>
             </View>
           </RevealInputProvider>
+        </View>
+      </Modal>
+
+      <Modal visible={configOpen && !agent.inRoom && !recording} transparent animationType="slide" onRequestClose={() => setConfigOpen(false)} statusBarTranslucent navigationBarTranslucent>
+        <View style={[styles.sheetBackdrop, { paddingTop: insets.top + spacing.lg }]}>
+          <Pressable style={{ flex: 1 }} onPress={() => setConfigOpen(false)} accessibilityLabel="Đóng" />
+          <View style={styles.sheetFrame}>
+            <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]}>
+              <View style={styles.grabber} />
+              <Text style={typo.section}>Cấu hình quay</Text>
+              <View style={{ gap: spacing.sm }}>
+                <Text style={[typo.small, { color: colors.muted }]}>Độ phân giải</Text>
+                <Chips
+                  options={RESOLUTIONS}
+                  value={agent.localConfig.resolution as (typeof RESOLUTIONS)[number]}
+                  onChange={(resolution) => remoteAgent.setLocalConfig({ ...agent.localConfig, resolution })}
+                />
+              </View>
+              <View style={{ gap: spacing.sm }}>
+                <Text style={[typo.small, { color: colors.muted }]}>FPS</Text>
+                <Chips
+                  options={FPS_OPTIONS}
+                  value={agent.localConfig.fps as (typeof FPS_OPTIONS)[number]}
+                  onChange={(f) => remoteAgent.setLocalConfig({ ...agent.localConfig, fps: f })}
+                />
+              </View>
+              <Button title="Xong" onPress={() => setConfigOpen(false)} />
+            </View>
+          </View>
         </View>
       </Modal>
     </View>

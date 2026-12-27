@@ -299,7 +299,13 @@ async function main() {
   const renamed = await remote.renameDevice(deviceA, 'Cam Giữa');
   const afterRename = (await ctrl.syncRoom(room.room_id)).members.find((m) => m.member_id === rejoin.member_id);
   ok(renamed.camera_name === 'Cam Giữa' && afterRename?.camera_name === 'Cam Giữa', 'đổi tên camera đồng bộ vào phòng');
+  // Đang quay mà máy cuối cùng rời phòng → server tự kết thúc phiên, Controller bấm Quay lại được.
+  await remote.syncDevice(deviceA, { recording_state: 'idle' });
+  await ctrl.startRecording(room.room_id, { client_command_id: uuid() });
+  ok((await ctrl.syncRoom(room.room_id)).room.status === 'recording', 'quay với một máy duy nhất');
   const left = await remote.leaveRoom(room.room_id, deviceA);
+  const afterLastLeft = await ctrl.syncRoom(room.room_id);
+  ok(afterLastLeft.room.status === 'open' && afterLastLeft.room.session_id === null, 'máy cuối cùng rời phòng khi đang quay → phiên tự kết thúc');
   ok(left.device_id === deviceA && rejoin.member_id !== joined.member_id, 'leave_room');
   await sleep(300);
   ok(ctrlNotes.some((m) => m.title === 'Máy rời phòng' && m.body.startsWith('Cam Giữa · ')), 'socket notify: Controller được báo máy tự rời phòng');
